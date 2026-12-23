@@ -5,6 +5,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadConfig } from './config.ts';
 import { feed } from './feed.ts';
+import { drawingFont } from './fonts.ts';
 import { makeImages, pool } from './images.ts';
 import type { Context } from './render/layout.ts';
 import { escape } from './render/html.ts';
@@ -12,6 +13,7 @@ import { prepareTheme } from './theme.ts';
 import { eventPage, homePage, notFoundPage, photoPage, sectionPage, textPage, yearPage } from './render/pages.ts';
 import { IMAGE, scanContent, scanPages, STATIC } from './scan.ts';
 import { SiteError, type Site } from './types.ts';
+import { loadFont, markFont, markFor } from './watermark.ts';
 import { makeUrls, outputFile, paths } from './urls.ts';
 
 /** Written into every output folder; a folder without it was not made by us and is never cleared. */
@@ -35,12 +37,15 @@ export async function build(siteDir: string, { configFile, out = 'public', previ
   const pages = await scanPages(siteDir, sections, warnings);
   const site: Site = { config, sections, pages, warnings };
   const events = sections.flatMap((section) => section.years.flatMap((year) => year.events));
-  const photos = events.flatMap((event) => event.photos);
+  const photos = events.flatMap((event) => event.photos.map((photo) => ({ photo, mark: markFor(config, event, photo) })));
   if (!photos.length) throw new SiteError(`No photos found; put them in ${join(siteDir, 'content', '2019', 'name-of-series')}`);
 
+  const font = markFont(config);
+  if (font && photos.some(({ mark }) => mark)) await loadFont(font, await drawingFont(font, join(siteDir, '.cache')));
+
   let encoded = 0;
-  await pool(photos, async (photo) => {
-    const made = await makeImages(photo.source, join(siteDir, '.cache'), config.images);
+  await pool(photos, async ({ photo, mark }) => {
+    const made = await makeImages(photo.source, join(siteDir, '.cache'), config.images, mark);
     photo.images = made.images;
     if (made.encoded) encoded++;
   });

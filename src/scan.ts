@@ -10,8 +10,8 @@ export const IMAGE = /\.(jpe?g|png|tiff?|webp)$/i;
 const YEAR = /^\d{4}$/;
 /** In content/, but copied to the root of the website as it is. */
 export const STATIC = 'static';
-const EVENT_KEYS = ['title', 'date', 'location', 'description', 'cover', 'sort', 'draft', 'photos'];
-const PHOTO_KEYS = ['title', 'caption', 'alt', 'id', 'date', 'hidden', 'featured'];
+const EVENT_KEYS = ['title', 'date', 'location', 'description', 'cover', 'sort', 'draft', 'watermark', 'photos'];
+const PHOTO_KEYS = ['title', 'caption', 'alt', 'id', 'date', 'hidden', 'featured', 'watermark'];
 const CROCKFORD = '0123456789abcdefghjkmnpqrstvwxyz';
 
 /**
@@ -107,6 +107,7 @@ function buildPhotos(draft: Draft, metadata: Map<string, PhotoMeta>): Photo[] {
   // A title that several photos share is the name of the event, not of the photo.
   const titles = draft.files.map(({ source }) => metadata.get(source)?.title);
   const isShared = (title?: string) => title !== undefined && titles.indexOf(title) !== titles.lastIndexOf(title);
+  const marked = fieldReader(draft.data, `${draft.where}/index.md`).flag('watermark', true);
   return draft.files.map(({ file, source, settings }) => {
     const where = `${draft.where}/index.md: photo "${file}"`;
     const read = fieldReader(settings, where);
@@ -126,7 +127,7 @@ function buildPhotos(draft: Draft, metadata: Map<string, PhotoMeta>): Photo[] {
       ...(title && { title }),
       ...(caption && { caption }),
     };
-    return { id, file, source, meta, ...(alt && { alt }), ...(read.flag('featured') && { featured: true as const }) };
+    return { id, file, source, meta, ...(alt && { alt }), ...(read.flag('featured') && { featured: true as const }), ...(!read.flag('watermark', marked) && { unmarked: true as const }) };
   });
 }
 

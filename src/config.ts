@@ -1,9 +1,10 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import sharp from 'sharp';
 import { fieldReader, parseYaml, type Fields } from './text.ts';
-import { SiteError, SPACINGS, TRANSITIONS, type Analytics, type ColourName, type Config, type Link, type Slideshow, type SocialLink, type Theme } from './types.ts';
+import { POSITIONS, SiteError, SPACINGS, TRANSITIONS, type Analytics, type ColourName, type Config, type Link, type Slideshow, type SocialLink, type Theme, type Watermark } from './types.ts';
 
-const KEYS = ['title', 'description', 'author', 'lang', 'baseUrl', 'theme', 'nav', 'footer', 'social', 'analytics', 'head', 'images', 'slideshow'];
+const KEYS = ['title', 'description', 'author', 'lang', 'baseUrl', 'theme', 'nav', 'footer', 'social', 'analytics', 'head', 'images', 'slideshow', 'watermark'];
 const COLOURS: ColourName[] = ['accent', 'background', 'text', 'quiet', 'line'];
 const MAX_EDGE = 2400;
 
@@ -104,6 +105,58 @@ function readSlideshow(data: Fields, where: string, warnings: string[]): Slidesh
   return { seconds, transition: read.choice('transition', TRANSITIONS, 'morph'), banner };
 }
 
+function readWatermark(value: unknown, where: string, warnings: string[]): Watermark | undefined {
+  if (value === undefined || value === null || value === false) return undefined;
+  if (!isObject(value)) throw new SiteError(`${where}: "watermark" must be a list of "key: value" lines, with at least a "text"`);
+  const read = fieldReader(value, `${where}: watermark`);
+  for (const key of read.unknownKeys(['text', 'position', 'font', 'size', 'color', 'shadow', 'margin', 'opacity'])) warnings.push(`${where}: unknown setting "watermark.${key}"`);
+
+  // YAML reads {year} without quotes as a map.
+  if (isObject(value.text)) throw new SiteError(`${where}: put "watermark.text" in quotes: "{year} example.com"`);
+  const text = read.text('text');
+  if (!text) throw new SiteError(`${where}: "watermark.text" is required, for example "{year} example.com"`);
+  if (text.length > 200) throw new SiteError(`${where}: "watermark.text" must be at most 200 characters`);
+  const wrong = [...text.matchAll(/\{([^}]*)\}/g)].find(([, name]) => name !== 'year' && name !== 'author');
+  if (wrong) throw new SiteError(`${where}: "watermark.text" has ${wrong[0]}; use {year} or {author}`);
+
+  const positionText = read.text('position') ?? 'SouthEast';
+  const position = POSITIONS.find((name) => name.toLowerCase() === positionText.toLowerCase());
+  if (!position) throw new SiteError(`${where}: "watermark.position" must be ${POSITIONS.join(' or ')}`);
+
+  const font = read.text('font');
+  if (font && !/^[\p{L}\d][\p{L}\d ]*$/u.test(font)) throw new SiteError(`${where}: "watermark.font" must be the name of a Google font`);
+
+  const colour = (key: 'color' | 'shadow', fallback: string): string => {
+    // As in theme.colors: an unquoted # starts a comment.
+    if (key in value && value[key] === null) throw new SiteError(`${where}: "watermark.${key}" is empty; put the colour in quotes: "#ffffff"`);
+    const chosen = read.text(key) ?? fallback;
+    try {
+      if (!/^(#([0-9a-f]{3}|[0-9a-f]{6})|[a-z]+|(rgb|hsl)\([\d.,% ]+\))$/i.test(chosen)) throw new Error();
+      // An unknown name would be drawn in black, without a message; sharp does refuse it.
+      if (chosen !== 'none' || key === 'color') sharp({ create: { width: 1, height: 1, channels: 4, background: chosen } });
+    } catch {
+      throw new SiteError(`${where}: "watermark.${key}" must be a colour such as "#ffffff"${key === 'shadow' ? ', or none' : ''}`);
+    }
+    return chosen;
+  };
+  const range = (key: 'size' | 'margin' | 'opacity', fallback: number, min: number, max: number): number => {
+    const number = read.number(key) ?? fallback;
+    if (!(number >= min && number <= max)) throw new SiteError(`${where}: "watermark.${key}" must be from ${min} to ${max}`);
+    return number;
+  };
+  const shadow = colour('shadow', '#000000');
+  return {
+    text,
+    position,
+    ...(font && { font }),
+    size: range('size', 2.5, 0.5, 20),
+    color: colour('color', '#ffffff'),
+    ...(shadow !== 'none' && { shadow }),
+    margin: range('margin', 2, 0, 20),
+    opacity: range('opacity', 90, 1, 100),
+  };
+}
+
 export async function loadConfig(siteDir: string, file = 'site.yml'): Promise<{ config: Config; warnings: string[] }> {
   let text: string;
   try {
@@ -133,6 +186,7 @@ export async function loadConfig(siteDir: string, file = 'site.yml'): Promise<{ 
 
   const author = read.text('author') ?? title;
   const nav = readNav(data.nav, file);
+  const watermark = readWatermark(data.watermark, file, warnings);
   const analytics = readAnalytics(read.map('analytics'), file);
   return {
     config: {
@@ -149,6 +203,7 @@ export async function loadConfig(siteDir: string, file = 'site.yml'): Promise<{ 
       head: read.text('head') ?? '',
       images: { widths: [...new Set(widths as number[])].sort((a, b) => a - b), quality },
       slideshow: readSlideshow(read.map('slideshow'), file, warnings),
+      ...(watermark && { watermark }),
     },
     warnings,
   };

@@ -181,6 +181,16 @@ slideshow:
   seconds: 5                   # time per photo, in the lightbox and the banner
   transition: morph            # morph, fade, black, blur or none
   banner: 5                    # number of newest events on the home page; 0 is no banner
+
+watermark:                     # default: none
+  text: "{year} example.com"   # keep the quotes; {year} of the photo, and {author}
+  position: SouthEast          # or NorthWest, North, NorthEast, West, Center, East, SouthWest, South
+  font: Nunito                 # a Google Fonts name; default: theme.font.text
+  size: 2.5                    # height of the text, in % of the long edge of the photo
+  color: "#ffffff"
+  shadow: "#000000"            # or none
+  margin: 2                    # distance to the edge, in % of the long edge
+  opacity: 90                  # in %
 ```
 
 - **Spacing** is the room around the photos. `tight` fills the screen from edge to edge, with narrow gaps. `airy`
@@ -188,6 +198,10 @@ slideshow:
   photos on the home page, one per screen; the covers of events stay in rows, as in `airy`.
 - **Fonts** are downloaded from Google once, kept in `.cache/`, and published with the site, so
   visitors never connect to Google. Without `font`, the fonts of the visitor's device are used.
+- **Watermark** is a line of text on every published photo, in all sizes. Your own photos in `content/` are never changed.
+  `{year}` is the year of the photo, or of the series for a photo without a date. The text is at least 12px high, and gets
+  smaller when it would not fit. Set `watermark: false` in `index.md` to leave it out for a series or a photo. A change makes
+  all photos again, so git keeps another copy of each, and visitors may see the old photos until their browser fetches new ones.
 - **Analytics** only runs on the address in `baseUrl`, so your own preview is not counted. Google
   Analytics sets cookies; there is no consent banner.
 
@@ -202,6 +216,7 @@ description: For search engines and link previews
 cover: IMG_20190315_181005.jpg       # default: the first photo
 sort: date                           # or name
 draft: false
+watermark: false                     # default: true, when site.yml has a watermark
 photos:
   IMG_20190315_181005.jpg:
     title: Last light
@@ -211,6 +226,7 @@ photos:
     id: last-light                   # fixes the end of the URL
     hidden: false
     featured: true                   # show it on the home page
+    watermark: true                  # wins over that of the series
 ---
 Text about the event, in Markdown.
 ```

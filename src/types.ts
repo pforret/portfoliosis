@@ -26,6 +26,22 @@ export const TRANSITIONS = ['morph', 'fade', 'black', 'blur', 'none'] as const;
 /** `banner` is the number of events on the home page; 0 is no banner. */
 export type Slideshow = { seconds: number; transition: (typeof TRANSITIONS)[number]; banner: number };
 
+/** As in ImageMagick. */
+export const POSITIONS = ['NorthWest', 'North', 'NorthEast', 'West', 'Center', 'East', 'SouthWest', 'South', 'SouthEast'] as const;
+/** A line of text on every published photo. `size` and `margin` are percentages of the long edge. */
+export type Watermark = {
+  /** With `{year}` and `{author}`. */
+  text: string;
+  position: (typeof POSITIONS)[number];
+  /** A Google Fonts family. */
+  font?: string;
+  size: number;
+  color: string;
+  shadow?: string;
+  margin: number;
+  opacity: number;
+};
+
 export type Config = {
   title: string;
   description: string;
@@ -42,6 +58,7 @@ export type Config = {
   head: string;
   images: { widths: number[]; quality: number };
   slideshow: Slideshow;
+  watermark?: Watermark;
 };
 
 /** Local date-time text, `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM[:SS]`. Never converted between time zones. */
@@ -71,6 +88,8 @@ export type Photo = {
   alt?: string;
   /** Chosen for the home page, with `featured: true` in index.md. */
   featured?: true;
+  /** Published without the watermark of the site, with `watermark: false` in index.md. */
+  unmarked?: true;
   images?: ImageSet;
 };
 

@@ -46,3 +46,11 @@ slideshow:
   seconds: 5                # time per photo, in the lightbox and the banner on the home page
   transition: blur         # morph, fade, black, blur or none
   banner: 5                 # number of newest events in the banner; 0 is no banner
+
+# watermark:                # a line of text on every published photo; your own photos are not changed
+#   text: "{year} example.com"
+#   position: SouthEast     # NorthWest, North, NorthEast, West, Center, East, SouthWest, South or SouthEast
+#   font: Nunito            # Google Fonts name; default: theme.font.text
+#   size: 2.5               # % of the long edge, just as margin
+#   color: "#ffffff"
+#   shadow: "#000000"       # or none

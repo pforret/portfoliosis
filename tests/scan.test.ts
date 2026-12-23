@@ -205,3 +205,16 @@ describe('text', () => {
     expect(photoMeta({ FNumber: 0, FocalLength: '0.0 mm', ISO: 0, Keywords: 'one' }, 'a.jpg')).toEqual({ keywords: ['one'] });
   });
 });
+
+test('the watermark can be off for an event or a photo, and the photo wins', async () => {
+  const unmarked = async (text: string) => {
+    const dir = await site({ [`${EVENT}/index.md`]: `---\n${text}\n---\n`, [`${EVENT}/a.jpg`]: {}, [`${EVENT}/b.jpg`]: {} });
+    const { event, warnings } = await scan(dir);
+    expect(warnings).toEqual([]);
+    return event!.photos.filter((photo) => photo.unmarked).map((photo) => photo.file);
+  };
+  expect(await unmarked('title: x')).toEqual([]);
+  expect(await unmarked('watermark: false')).toEqual(['a.jpg', 'b.jpg']);
+  expect(await unmarked('photos: { a.jpg: { watermark: false } }')).toEqual(['a.jpg']);
+  expect(await unmarked('watermark: false\nphotos: { a.jpg: { watermark: true } }')).toEqual(['b.jpg']);
+});

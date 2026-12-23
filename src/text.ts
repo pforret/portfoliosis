@@ -28,7 +28,8 @@ export function parseYaml(text: string, where: string): Fields {
   try {
     data = parse(text);
   } catch (error) {
-    throw new SiteError(`${where}: invalid YAML: ${(error as Error).message}`);
+    const hint = /:[ \t]+\{\w+\}[ \t]*[^\s#]/.test(text) ? '\nPut a text that starts with { in quotes: "{year} example.com"' : '';
+    throw new SiteError(`${where}: invalid YAML: ${(error as Error).message}${hint}`);
   }
   if (data === null || data === undefined) return {};
   if (typeof data !== 'object' || Array.isArray(data)) throw new SiteError(`${where}: expected "key: value" lines`);
@@ -61,9 +62,9 @@ export function fieldReader(data: Fields, where: string) {
       if (missing(value)) return undefined;
       return typeof value === 'number' ? value : fail(key, 'a number');
     },
-    flag(key: string): boolean {
+    flag(key: string, fallback = false): boolean {
       const value = data[key];
-      if (missing(value)) return false;
+      if (missing(value)) return fallback;
       return typeof value === 'boolean' ? value : fail(key, 'true or false');
     },
     choice<T extends string>(key: string, options: readonly T[], fallback: T): T {

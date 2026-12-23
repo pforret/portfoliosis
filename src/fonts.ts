@@ -1,4 +1,4 @@
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { slugify } from './text.ts';
 import { SiteError } from './types.ts';
@@ -8,6 +8,43 @@ export type Font = { family: string; faces: Face[]; dir: string; preload?: strin
 
 /** Google sends the compact woff2 format only to browsers that it knows. */
 const BROWSER = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
+
+async function download(family: string, url: string, get: typeof fetch, headers: Record<string, string>): Promise<Response> {
+  let response: Response;
+  try {
+    response = await get(url, { headers, signal: AbortSignal.timeout(20_000) });
+  } catch (error) {
+    throw new SiteError(`Cannot download the font "${family}": ${(error as Error).message}. This needs internet access once; after that the font is kept in .cache/.`);
+  }
+  if (response.status === 400) throw new SiteError(`Google Fonts has no font "${family}". Check the exact name on https://fonts.google.com, capitals included.`);
+  if (!response.ok) throw new SiteError(`Cannot download the font "${family}": Google answered ${response.status}`);
+  return response;
+}
+
+const cssUrl = (family: string, options = '') => `https://fonts.googleapis.com/css2?family=${encodeURIComponent(family).replaceAll('%20', '+')}${options}`;
+
+/**
+ * Downloads a Google font once for drawing on photos, and returns the file. The woff2 files for browsers
+ * cannot be used for that; Google sends one complete TrueType file to a program that is not a browser.
+ */
+export async function drawingFont(family: string, cacheDir: string, get: typeof fetch = fetch): Promise<string> {
+  const slug = slugify(family);
+  const file = join(cacheDir, 'fonts', `${slug}.ttf`);
+  if (await access(file).then(() => true, () => false)) return file;
+  const css = await (await download(family, cssUrl(family), get, {})).text();
+  const url = /url\((https:\/\/fonts\.gstatic\.com\/[^)]+)\)\s*format\('truetype'\)/.exec(css)?.[1];
+  if (!url) throw new SiteError(`Google Fonts sent no usable file for "${family}"`);
+  const data = Buffer.from(await (await download(family, url, get, {})).arrayBuffer());
+  const work = `${file}.${process.pid}.tmp`;
+  try {
+    await mkdir(join(cacheDir, 'fonts'), { recursive: true });
+    await writeFile(work, data);
+    await rename(work, file);
+  } finally {
+    await rm(work, { force: true });
+  }
+  return file;
+}
 
 /**
  * Downloads a Google font once and keeps it in the cache, so that the site can publish the files
@@ -22,19 +59,8 @@ export async function googleFont(family: string, cacheDir: string, get: typeof f
     // Not cached yet.
   }
 
-  const download = async (url: string): Promise<Response> => {
-    let response: Response;
-    try {
-      response = await get(url, { headers: { 'user-agent': BROWSER }, signal: AbortSignal.timeout(20_000) });
-    } catch (error) {
-      throw new SiteError(`Cannot download the font "${family}": ${(error as Error).message}. This needs internet access once; after that the font is kept in .cache/.`);
-    }
-    if (response.status === 400) throw new SiteError(`Google Fonts has no font "${family}". Check the exact name on https://fonts.google.com, capitals included.`);
-    if (!response.ok) throw new SiteError(`Cannot download the font "${family}": Google answered ${response.status}`);
-    return response;
-  };
-
-  const css = await (await download(`https://fonts.googleapis.com/css2?family=${encodeURIComponent(family).replaceAll('%20', '+')}:wght@400;700&display=swap`)).text();
+  const fetchFont = (url: string) => download(family, url, get, { 'user-agent': BROWSER });
+  const css = await (await fetchFont(cssUrl(family, ':wght@400;700&display=swap'))).text();
   const files = new Map<string, string>();
   const faces: Face[] = [];
   let preload: string | undefined;
@@ -53,7 +79,7 @@ export async function googleFont(family: string, cacheDir: string, get: typeof f
   const work = `${dir}.${process.pid}.tmp`;
   try {
     await mkdir(work, { recursive: true });
-    await Promise.all([...files].map(async ([url, file]) => writeFile(join(work, file), Buffer.from(await (await download(url)).arrayBuffer()))));
+    await Promise.all([...files].map(async ([url, file]) => writeFile(join(work, file), Buffer.from(await (await fetchFont(url)).arrayBuffer()))));
     const font = { family, faces, ...(preload && { preload }) };
     await writeFile(join(work, 'font.json'), JSON.stringify(font));
     await rm(dir, { recursive: true, force: true });

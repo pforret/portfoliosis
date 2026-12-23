@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { afterAll, beforeAll, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { loadConfig } from '../src/config.ts';
 import { makeSite, remove, SITE } from './helpers.ts';
 
@@ -28,4 +28,37 @@ test.each([
   ['slideshow: { banner: 2.5 }', /whole number/],
 ])('%s is refused', async (text, message) => {
   await expect(load(text)).rejects.toThrow(message);
+});
+
+describe('watermark', () => {
+  test('is off by default, and needs only a text', async () => {
+    expect((await load('')).config.watermark).toBeUndefined();
+    expect((await load('watermark: { text: "{year} {author}" }')).config.watermark).toEqual({
+      text: '{year} {author}', position: 'SouthEast', size: 2.5, color: '#ffffff', shadow: '#000000', margin: 2, opacity: 90,
+    });
+  });
+
+  test('all settings, with a position in any capitals and without a shadow', async () => {
+    const { config, warnings } = await load('watermark: { text: x, position: northwest, font: Abril Fatface, size: 4, color: "rgb(1 2 3)", shadow: none, margin: 0, opacity: 50, angle: 3 }');
+    expect(config.watermark).toEqual({ text: 'x', position: 'NorthWest', font: 'Abril Fatface', size: 4, color: 'rgb(1 2 3)', margin: 0, opacity: 50 });
+    expect(warnings).toEqual(['site.yml: unknown setting "watermark.angle"']);
+  });
+
+  test.each([
+    ['watermark: hello', /at least a "text"/],
+    ['watermark: { position: South }', /"watermark.text" is required/],
+    ['watermark:\n  text: {year}', /in quotes/],
+    ['watermark:\n  text: {year} example.com', /in quotes/],
+    ['watermark: { text: "{event} x" }', /has \{event\}; use \{year\} or \{author\}/],
+    ['watermark: { text: x, position: Bottom }', /NorthWest or North or .* or SouthEast/],
+    ['watermark: { text: x, font: mine.woff2 }', /name of a Google font/],
+    ['watermark: { text: x, color: whitish }', /must be a colour/],
+    ['watermark: { text: x, color: none }', /must be a colour/],
+    ['watermark:\n  text: x\n  shadow: #000', /put the colour in quotes/],
+    ['watermark: { text: x, size: 50 }', /from 0.5 to 20/],
+    ['watermark: { text: x, margin: -1 }', /from 0 to 20/],
+    ['watermark: { text: x, opacity: 0 }', /from 1 to 100/],
+  ])('%s is refused', async (text, message) => {
+    await expect(load(text)).rejects.toThrow(message);
+  });
 });
