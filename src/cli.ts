@@ -1,42 +1,127 @@
 #!/usr/bin/env node
-import { stat } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { relative, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { parseArgs } from 'node:util';
 import { build, type BuildResult } from './build.ts';
-import { loadConfig } from './config.ts';
-import { deploy, describePlan } from './deploy.ts';
-import { serve } from './serve.ts';
+import { findSite, indexSeries } from './index.ts';
+import { askAnswers, createSite } from './init.ts';
+import { preview } from './preview.ts';
+import { describePlan, findTarget, push } from './push.ts';
 import { SiteError } from './types.ts';
-import { makeUrls } from './urls.ts';
 
-const HELP = `Usage: portfoliosis <command> <site-folder> [options]
+const HELP = `Usage: portfoliosis <command> [folder] [options]
 
 Commands
-  build    make the website in <site-folder>/dist
-  serve    show the built website on this computer, the way GitHub Pages would
-  deploy   build, and publish on GitHub Pages after you say yes
+  init     make a new site in this folder, by asking questions
+  index    make or complete the index.md of every series, with a line for each photo
+  serve    show the site on this computer; follows every change
+  build    make the website in public/
+  push     commit the site and push it, after you say yes; your host publishes public/
+  deploy   build + push
+
+The folder is that of the site, or one inside it; the default is the current folder.
+"index" only does the series in that folder.
 
 Options
   --config <file>   settings file in the site folder (default: site.yml)
-  --out <folder>    output folder in the site folder (default: dist)
-  --port <number>   port for serve (default: 4000)
-  --live            for serve: open pages reload when the server starts again
+  --out <folder>    output folder in the site folder (default: public)
+  --port <number>   port for serve (default: 4000, or the next free one)
 `;
 
+const COMMANDS = ['init', 'index', 'serve', 'build', 'push', 'deploy'];
+type Options = { configFile: string; out: string };
+
+const count = (total: number, one: string) => `${total} ${one}${total === 1 ? '' : 's'}`;
+const warn = (warnings: string[]) => warnings.forEach((warning) => console.warn(`Warning: ${warning}`));
+
 function report(result: BuildResult): void {
-  for (const warning of result.warnings) console.warn(`Warning: ${warning}`);
-  console.log(`${result.pages} pages, ${result.photos} photos (${result.encoded} encoded), ${(result.bytes / 1024 / 1024).toFixed(1)} MB`);
+  warn(result.warnings);
+  console.log(`${count(result.pages, 'page')}, ${count(result.photos, 'photo')} (${result.encoded} encoded), ${(result.bytes / 1024 / 1024).toFixed(1)} MB`);
 }
 
-async function askYes(question: string): Promise<boolean> {
-  if (!process.stdin.isTTY) throw new SiteError('Nothing was published: deploy must be run in a terminal, because it asks for confirmation');
+function showError(error: NodeJS.ErrnoException): void {
+  const known = error instanceof SiteError || error.code?.startsWith('ERR_PARSE_ARGS') || error.code === 'EADDRINUSE';
+  console.error(known ? error.message : error);
+}
+
+/** Runs something that asks questions, and gives the keyboard back afterwards. */
+async function inTerminal<T>(command: string, work: (ask: (question: string) => Promise<string>) => Promise<T>): Promise<T> {
+  if (!process.stdin.isTTY) throw new SiteError(`${command} must be run in a terminal, because it asks questions`);
   const terminal = createInterface({ input: process.stdin, output: process.stdout });
   try {
-    return (await terminal.question(question)).trim().toLowerCase() === 'yes';
+    return await work((question) => terminal.question(question));
   } finally {
     terminal.close();
   }
+}
+
+async function runInit(folder?: string): Promise<void> {
+  const { siteDir, show } = await inTerminal('init', async (ask) => {
+    console.log('Press Enter to accept the answer between [ ]. Nothing is written until the last question.\n');
+    const answers = await askAnswers(ask, console.log, folder);
+    const { siteDir } = answers;
+    const { eventDir, copied, skipped, install } = await createSite(answers);
+    console.log(`\nThe site is in ${siteDir}`);
+    if (skipped.length) warn([`not copied, only JPEG, PNG, TIFF and WebP are used: ${skipped.join(', ')}`]);
+    if (copied) console.log(`Copied ${count(copied, 'photo')} to ${eventDir}`);
+    else if (eventDir) console.log(`Now put your photos in ${eventDir}`);
+    else console.log('Photos go in content/<year>/<name-of-series>/');
+    const first = [...(relative(process.cwd(), siteDir) ? [`cd '${siteDir.replaceAll("'", "'\\''")}'`] : []), ...(install ? ['npm install'] : [])];
+    console.log(`
+Next${first.length ? `, after "${first.join(' && ')}"` : ''}:
+  npx portfoliosis index     add lines for new photos to index.md, for your captions
+  npx portfoliosis serve     show the site while you work on it
+  npx portfoliosis deploy    make the website and push it
+`);
+    return { siteDir, show: copied > 0 && !/^n/i.test((await ask('Show the site now? [Y/n]: ')).trim()) };
+  });
+  if (show) await runServe(siteDir, 'site.yml');
+}
+
+async function runIndex(siteDir: string, folder: string): Promise<void> {
+  const { results, warnings } = await indexSeries(siteDir, folder);
+  warn(warnings);
+  for (const { file, created, added, missing } of results) {
+    console.log(`${file}: ${created ? `made, with ${count(added.length, 'photo')}` : added.length ? `added ${added.join(', ')}` : 'complete'}`);
+    if (missing.length) console.warn(`  Not found, renamed or removed? ${missing.join(', ')}`);
+  }
+}
+
+async function runServe(siteDir: string, configFile: string, port?: number): Promise<void> {
+  await preview(siteDir, {
+    configFile,
+    ...(port && { port }),
+    built: report,
+    failed: (error) => {
+      showError(error as Error);
+      console.error('Waiting for the next change.');
+    },
+    ready: (address) => console.log(`${address}  (Ctrl+C to stop)`),
+  });
+}
+
+async function runBuild(siteDir: string, options: Options): Promise<void> {
+  const start = performance.now();
+  const result = await build(siteDir, options);
+  report(result);
+  console.log(`${result.outDir} (${((performance.now() - start) / 1000).toFixed(1)} s)`);
+}
+
+async function runPush(siteDir: string, options: Options, buildFirst: boolean): Promise<void> {
+  const command = buildFirst ? 'deploy' : 'push';
+  if (!process.stdin.isTTY) throw new SiteError(`${command} must be run in a terminal, because it asks for confirmation`);
+  // Building can take long, so first see whether there is somewhere to push to.
+  const target = await findTarget(siteDir);
+  if (buildFirst) await runBuild(siteDir, options);
+  const result = await push(target, {
+    out: options.out,
+    confirm: (plan) => inTerminal(command, async (ask) => {
+      warn(plan.warnings);
+      console.log(describePlan(plan));
+      return (await ask('Commit and push this? Type yes: ')).trim().toLowerCase() === 'yes';
+    }),
+  });
+  console.log({ pushed: 'Pushed. Your host needs a moment to show it.', unchanged: 'Nothing to push: the site has not changed.', cancelled: 'Cancelled; nothing was committed or pushed.' }[result]);
 }
 
 async function main(): Promise<void> {
@@ -44,51 +129,29 @@ async function main(): Promise<void> {
     allowPositionals: true,
     options: {
       config: { type: 'string', default: 'site.yml' },
-      out: { type: 'string', default: 'dist' },
-      port: { type: 'string', default: '4000' },
-      live: { type: 'boolean', default: false },
+      out: { type: 'string', default: 'public' },
+      port: { type: 'string' },
       help: { type: 'boolean', short: 'h', default: false },
     },
   });
   const [command, folder] = positionals;
   if (values.help) return console.log(HELP);
-  if (!command || !folder || positionals.length > 2 || !['build', 'serve', 'deploy'].includes(command)) throw new SiteError(HELP);
-  const siteDir = resolve(folder);
+  if (!command || positionals.length > 2 || !COMMANDS.includes(command)) throw new SiteError(HELP);
+  if (command === 'init') return runInit(folder);
 
-  if (command === 'build') {
-    const start = performance.now();
-    const result = await build(siteDir, { configFile: values.config, out: values.out });
-    report(result);
-    console.log(`${result.outDir} (${((performance.now() - start) / 1000).toFixed(1)} s)`);
-    return;
-  }
-
-  if (command === 'deploy') {
-    const result = await deploy(siteDir, {
-      configFile: values.config,
-      out: values.out,
-      confirm: async (plan, built) => {
-        report(built);
-        console.log(describePlan(plan));
-        return askYes('Publish this? Type yes: ');
-      },
-    });
-    console.log({ pushed: 'Published. GitHub needs a few minutes to show it.', unchanged: 'Nothing to publish: the site has not changed.', cancelled: 'Cancelled; nothing was published.' }[result]);
-    return;
-  }
-
-  const { config } = await loadConfig(siteDir, values.config);
-  const root = resolve(siteDir, values.out);
-  if (!(await stat(join(root, 'index.html')).catch(() => undefined))) throw new SiteError(`Nothing to show in ${root}; run build first`);
-  const port = Number(values.port);
-  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new SiteError('--port must be a number from 1 to 65535');
-  const { prefix } = makeUrls(config.baseUrl);
-  await serve(root, prefix, port, values.live);
-  console.log(`http://localhost:${port}${prefix}/  (Ctrl+C to stop)`);
+  const port = values.port === undefined ? undefined : Number(values.port);
+  if (port !== undefined && (!Number.isInteger(port) || port < 1 || port > 65535)) throw new SiteError('--port must be a number from 1 to 65535');
+  const siteDir = await findSite(folder ?? '.', values.config);
+  const options: Options = { configFile: values.config, out: values.out };
+  if (command === 'index') return runIndex(siteDir, resolve(folder ?? '.'));
+  if (command === 'serve') return runServe(siteDir, values.config, port);
+  if (command === 'build') return runBuild(siteDir, options);
+  return runPush(siteDir, options, command === 'deploy');
 }
 
 main().catch((error: NodeJS.ErrnoException) => {
-  const known = error instanceof SiteError || error.code?.startsWith('ERR_PARSE_ARGS') || error.code === 'EADDRINUSE';
-  console.error(known ? error.message : error);
   process.exitCode = 1;
+  // Ctrl+C at a question.
+  if (error.code === 'ABORT_ERR') console.error('\nStopped.');
+  else showError(error);
 });

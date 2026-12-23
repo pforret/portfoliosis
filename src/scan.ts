@@ -3,9 +3,13 @@ import { readFile, readdir } from 'node:fs/promises';
 import { extname, join, parse as parsePath, relative } from 'node:path';
 import { localDate, readMetadata } from './metadata.ts';
 import { fieldReader, parseFrontMatter, slugify, titleCase, type Fields } from './text.ts';
+import { ALL } from './urls.ts';
 import { SiteError, type Event, type Page, type Photo, type PhotoMeta, type Section } from './types.ts';
 
-const IMAGE = /\.(jpe?g|png|tiff?|webp)$/i;
+export const IMAGE = /\.(jpe?g|png|tiff?|webp)$/i;
+const YEAR = /^\d{4}$/;
+/** In content/, but copied to the root of the website as it is. */
+export const STATIC = 'static';
 const EVENT_KEYS = ['title', 'date', 'location', 'description', 'cover', 'sort', 'draft', 'photos'];
 const PHOTO_KEYS = ['title', 'caption', 'alt', 'id', 'date', 'hidden', 'featured'];
 const CROCKFORD = '0123456789abcdefghjkmnpqrstvwxyz';
@@ -25,7 +29,7 @@ export function photoId(file: string): string {
   return id;
 }
 
-async function list(dir: string, kind: 'dirs' | 'files'): Promise<string[]> {
+export async function list(dir: string, kind: 'dirs' | 'files'): Promise<string[]> {
   const entries = await readdir(dir, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
     if (error.code === 'ENOENT') return [];
     throw error;
@@ -91,7 +95,8 @@ async function readDraft(siteDir: string, section: string, year: string, name: s
     .map((file) => ({ file, source: join(dir, file), settings: settings.get(file) ?? {} }))
     .filter(({ file, settings: photo }) => !fieldReader(photo, `${where}/index.md: ${file}`).flag('hidden'));
   if (!files.length) {
-    warnings.push(`${where}: no photos, skipped`);
+    const deeper = !names.length && (await list(dir, 'dirs')).length > 0;
+    warnings.push(`${where}: no photos, skipped${deeper ? '; photos in folders below it are not used' : ''}`);
     return undefined;
   }
   return { dir, where, section, year, slug: slugOf(name, where), name, data, body, files };
@@ -163,35 +168,60 @@ function buildEvent(draft: Draft, metadata: Map<string, PhotoMeta>): Event {
 
 const newestFirst = (a: Event, b: Event) => (a.date === b.date ? a.title.localeCompare(b.title) : a.date < b.date ? 1 : -1);
 
-export async function scanContent(siteDir: string, warnings: string[]): Promise<Section[]> {
+/** A folder with the photos of an event; `section` is the name of its folder, empty without a section. */
+export type EventFolder = { section: string; year: string; name: string; dir: string };
+
+/** Finds `content/<section>/<year>/<event>` and `content/<year>/<event>`. */
+export async function findEvents(siteDir: string, warnings: string[]): Promise<EventFolder[]> {
   const contentDir = join(siteDir, 'content');
+  const found: EventFolder[] = [];
+  const addYear = async (section: string, year: string) => {
+    const dir = join(contentDir, section, year);
+    if ((await list(dir, 'files')).some((file) => IMAGE.test(file))) {
+      warnings.push(`${relative(siteDir, dir)}: photos directly in a year folder are not used; put them in a folder with the name of the series`);
+    }
+    for (const name of await list(dir, 'dirs')) found.push({ section, year, name, dir: join(dir, name) });
+  };
+  for (const first of await list(contentDir, 'dirs')) {
+    if (YEAR.test(first)) {
+      await addYear('', first);
+      continue;
+    }
+    const inside = await list(join(contentDir, first), 'dirs');
+    if (first.toLowerCase() === STATIC) {
+      if (inside.some((name) => YEAR.test(name))) warnings.push(`content/${first}: copied as it is; for photos of events use a folder with another name`);
+      continue;
+    }
+    for (const year of inside) {
+      if (YEAR.test(year)) await addYear(first, year);
+      else warnings.push(`content/${first}/${year}: skipped, expected a year folder such as 2019`);
+    }
+  }
+  return found;
+}
+
+export async function scanContent(siteDir: string, warnings: string[]): Promise<Section[]> {
   const drafts: Draft[] = [];
-  const sections: { slug: string; title: string }[] = [];
+  const sections = new Map<string, { slug: string; title: string }>();
   const paths = new Map([['assets', 'the style sheet folder']]);
 
-  for (const sectionName of await list(contentDir, 'dirs')) {
-    const section = slugOf(sectionName, 'content');
-    claim(paths, section, sectionName, (other) => `content: folders "${other}" and "${sectionName}" get the same URL (/${section}/)`);
-    sections.push({ slug: section, title: titleCase(sectionName) });
-    for (const year of await list(join(contentDir, sectionName), 'dirs')) {
-      if (!/^\d{4}$/.test(year)) {
-        warnings.push(`content/${sectionName}/${year}: skipped, expected a year folder such as 2019`);
-        continue;
-      }
-      for (const name of await list(join(contentDir, sectionName, year), 'dirs')) {
-        const dir = join(contentDir, sectionName, year, name);
-        const draft = await readDraft(siteDir, section, year, name, dir, warnings);
-        if (!draft) continue;
-        const path = `${section}/${year}/${draft.slug}`;
-        claim(paths, path, draft.where, (other) => `"${other}" and "${draft.where}" get the same URL (/${path}/)`);
-        drafts.push(draft);
-      }
+  for (const { section: folder, year, name, dir } of await findEvents(siteDir, warnings)) {
+    const section = folder && slugOf(folder, 'content');
+    if (!sections.has(folder)) {
+      const path = section || ALL;
+      claim(paths, path, folder || 'the overview of all years', (other) => `content: "${other}" and "${folder || 'the overview of all years'}" get the same URL (/${path}/)`);
+      sections.set(folder, { slug: section, title: titleCase(folder || ALL) });
     }
+    const draft = await readDraft(siteDir, section, year, name, dir, warnings);
+    if (!draft) continue;
+    const path = [section, year, draft.slug].filter(Boolean).join('/');
+    claim(paths, path, draft.where, (other) => `"${other}" and "${draft.where}" get the same URL (/${path}/)`);
+    drafts.push(draft);
   }
 
   const metadata = await readMetadata(drafts.flatMap((draft) => draft.files));
   const events = drafts.map((draft) => buildEvent(draft, metadata));
-  return sections
+  return [...sections.values()]
     .map((section) => {
       const own = events.filter((event) => event.section === section.slug);
       const years = [...new Set(own.map((event) => event.year))].sort().reverse();
@@ -201,16 +231,19 @@ export async function scanContent(siteDir: string, warnings: string[]): Promise<
 }
 
 export async function scanPages(siteDir: string, sections: Section[], warnings: string[]): Promise<Page[]> {
-  const taken = new Map(sections.map((section) => [section.slug, `content/${section.slug}`]));
+  const taken = new Map(sections.flatMap((section): [string, string][] =>
+    section.slug
+      ? [[section.slug, `content/${section.slug}`]]
+      : [[ALL, 'the overview of all years'], ...section.years.map(({ year }): [string, string] => [year, `content/${year}`])]));
   taken.set('assets', 'the style sheet folder');
   const pages: Page[] = [];
-  for (const file of await list(join(siteDir, 'pages'), 'files')) {
-    const where = `pages/${file}`;
+  for (const file of await list(join(siteDir, 'content'), 'files')) {
+    const where = `content/${file}`;
     if (extname(file).toLowerCase() !== '.md') {
-      warnings.push(`${where}: ignored, only .md files become pages; put other files in static/`);
+      warnings.push(`${where}: ignored, only .md files become pages; put other files in content/static/, and photos in content/<year>/<series>/`);
       continue;
     }
-    const { data, body } = parseFrontMatter(await readFile(join(siteDir, 'pages', file), 'utf8'), where);
+    const { data, body } = parseFrontMatter(await readFile(join(siteDir, 'content', file), 'utf8'), where);
     const read = fieldReader(data, where);
     for (const key of read.unknownKeys(['title', 'description', 'order', 'draft'])) warnings.push(`${where}: unknown setting "${key}"`);
     if (read.flag('draft')) continue;

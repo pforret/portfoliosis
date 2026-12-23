@@ -13,7 +13,7 @@ const site = async (config: string, extra: Record<string, string> = {}) => {
   dirs.push(dir);
   return dir;
 };
-const css = async (dir: string) => read(dir, (await files(join(dir, 'dist'))).find((file) => /^assets\/style-.*\.css$/.test(file))!);
+const css = async (dir: string) => read(dir, (await files(join(dir, 'public'))).find((file) => /^assets\/style-.*\.css$/.test(file))!);
 afterEach(async () => {
   await Promise.all(dirs.splice(0).map(remove));
 });
@@ -56,7 +56,7 @@ social:
   - { name: Flickr, link: "https://flickr.com" }
 head: |
   <meta name="google-site-verification" content="abc">
-`, { 'static/logo.svg': '<svg/>', 'static/icons/fav.png': 'x', 'static/extra.css': 'body{}', 'static/own.svg': '<?xml version="1.0"?><svg id="mine"/>' });
+`, { 'content/static/logo.svg': '<svg/>', 'content/static/icons/fav.png': 'x', 'content/static/extra.css': 'body{}', 'content/static/own.svg': '<?xml version="1.0"?><svg id="mine"/>' });
     expect((await build(dir)).warnings).toEqual([]);
     expect(await css(dir)).toMatch(/:root:root {\s+--accent: #a00000;\s+--bg: #ffffff;\s+--text: black;\s+--quiet: rgb\(90 90 90\);\s+--line: #ccc;/);
     const page = await read(dir, 'index.html');
@@ -100,7 +100,7 @@ head: |
     ['theme: { colors: { accent: "red;x" } }', /"theme\.colors\.accent" must be a colour/],
     ['theme:\n  colors:\n    accent: #e0785a', /put the colour in quotes/],
     ['theme: { font: { text: "Nunito\'; x" } }', /"theme\.font\.text"/],
-    ['theme: { logo: gone.svg }', /theme\.logo: there is no file static\/gone\.svg/],
+    ['theme: { logo: gone.svg }', /theme\.logo: there is no file content\/static\/gone\.svg/],
     ['theme: { font: { text: gone.woff2 } }', /theme\.font\.text: there is no file/],
     ['social: [{ icon: instagram, link: "javascript:x" }]', /must start with/],
     ['social: [{ icon: nosuchicon, link: "https://a.b" }]', /unknown icon "nosuchicon"/],
@@ -123,7 +123,7 @@ head: |
 });
 
 describe('spacing', () => {
-  const content = { 'content/portfolio/2019/gent/index.md': '---\nphotos:\n  a.jpg: { featured: true }\n---\n', 'pages/about.md': 'x' };
+  const content = { 'content/portfolio/2019/gent/index.md': '---\nphotos:\n  a.jpg: { featured: true }\n---\n', 'content/about.md': 'x' };
   const PAGES = ['index.html', 'about/index.html', 'portfolio/index.html', 'portfolio/2019/gent/index.html'];
   const built = async (config: string) => {
     const dir = await site(config, content);
@@ -162,9 +162,9 @@ describe('fonts', () => {
     expect(calls).toHaveLength(3);
 
     await build(dir);
-    const output = await files(join(dir, 'dist'));
+    const output = await files(join(dir, 'public'));
     expect(output.filter((file) => file.endsWith('.woff2'))).toEqual(['assets/fonts/nunito-1.woff2', 'assets/fonts/nunito-2.woff2']);
-    expect(await readFile(join(dir, 'dist/assets/fonts/nunito-2.woff2'), 'utf8')).toContain('/latin.woff2');
+    expect(await readFile(join(dir, 'public/assets/fonts/nunito-2.woff2'), 'utf8')).toContain('/latin.woff2');
     expect(await css(dir)).toContain("--font-text: 'Nunito', system-ui, sans-serif;");
     expect(await css(dir)).toMatch(/font-weight: 700; font-display: swap; src: url\('fonts\/nunito-2\.woff2'\) format\('woff2'\); unicode-range: U\+0000-00FF;/);
     expect(await read(dir, 'index.html')).toContain('<link rel="preload" href="/assets/fonts/nunito-2.woff2" as="font" type="font/woff2" crossorigin>');
@@ -172,7 +172,7 @@ describe('fonts', () => {
   });
 
   test('a font file of the user', async () => {
-    const dir = await site('theme: { font: { heading: fonts/mine.woff2 } }\n', { 'static/fonts/mine.woff2': 'x' });
+    const dir = await site('theme: { font: { heading: fonts/mine.woff2 } }\n', { 'content/static/fonts/mine.woff2': 'x' });
     await build(dir);
     expect(await css(dir)).toContain("src: url('../fonts/mine.woff2')");
     expect(await css(dir)).toContain("--font-heading: 'site-heading'");

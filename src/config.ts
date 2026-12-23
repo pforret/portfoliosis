@@ -1,9 +1,9 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fieldReader, parseYaml, type Fields } from './text.ts';
-import { SiteError, SPACINGS, TRANSITIONS, type Analytics, type ColourName, type Config, type Deploy, type Link, type Slideshow, type SocialLink, type Theme } from './types.ts';
+import { SiteError, SPACINGS, TRANSITIONS, type Analytics, type ColourName, type Config, type Link, type Slideshow, type SocialLink, type Theme } from './types.ts';
 
-const KEYS = ['title', 'description', 'author', 'lang', 'baseUrl', 'theme', 'nav', 'footer', 'social', 'analytics', 'head', 'images', 'slideshow', 'deploy'];
+const KEYS = ['title', 'description', 'author', 'lang', 'baseUrl', 'theme', 'nav', 'footer', 'social', 'analytics', 'head', 'images', 'slideshow'];
 const COLOURS: ColourName[] = ['accent', 'background', 'text', 'quiet', 'line'];
 const MAX_EDGE = 2400;
 
@@ -43,7 +43,7 @@ function readSocial(value: unknown, where: string, warnings: string[]): SocialLi
   });
 }
 
-/** `logo.svg` and `/logo.svg` are both the file static/logo.svg. */
+/** `logo.svg` and `/logo.svg` are both the file content/static/logo.svg. */
 const staticPath = (file: string): string => `/${file.replace(/^\/+/, '')}`;
 
 function readTheme(data: Fields, where: string, warnings: string[]): Theme {
@@ -73,7 +73,7 @@ function readTheme(data: Fields, where: string, warnings: string[]): Theme {
     if (!value) continue;
     if (/\.woff2$/i.test(value)) font[name] = staticPath(value);
     else if (/^[\p{L}\d][\p{L}\d ]*$/u.test(value)) font[name] = value;
-    else throw new SiteError(`${where}: "theme.font.${name}" must be the name of a Google font, or a .woff2 file in static/`);
+    else throw new SiteError(`${where}: "theme.font.${name}" must be the name of a Google font, or a .woff2 file in content/static/`);
   }
 
   const theme: Theme = { scheme: read.choice('scheme', ['dark', 'light'] as const, 'dark'), spacing: read.choice('spacing', SPACINGS, 'tight'), colors, font };
@@ -102,19 +102,6 @@ function readSlideshow(data: Fields, where: string, warnings: string[]): Slidesh
   const banner = read.number('banner') ?? 5;
   if (!Number.isInteger(banner) || banner < 0 || banner > 20) throw new SiteError(`${where}: "slideshow.banner" must be a whole number from 0 to 20`);
   return { seconds, transition: read.choice('transition', TRANSITIONS, 'morph'), banner };
-}
-
-function readDeploy(data: Fields, where: string, warnings: string[]): Deploy | undefined {
-  if (!Object.keys(data).length) return undefined;
-  const read = fieldReader(data, `${where}: deploy`);
-  for (const key of read.unknownKeys(['repo', 'branch'])) warnings.push(`${where}: unknown setting "deploy.${key}"`);
-  const repo = read.text('repo');
-  const branch = read.text('branch') ?? 'gh-pages';
-  if (!repo || repo.startsWith('-') || /\s|::/.test(repo)) throw new SiteError(`${where}: "deploy.repo" must be the address of a git repository, such as git@github.com:user/repo.git`);
-  // The settings file may be shared, and git remembers the address.
-  if (/^https?:\/\/[^/]*@/i.test(repo) || /^[a-z+]+:\/\/[^/@]*:[^/@]*@/i.test(repo)) throw new SiteError(`${where}: "deploy.repo" must not contain a password or token`);
-  if (!/^[a-z0-9_][a-z0-9_./-]*$/i.test(branch) || /\.\.|\/\/|[/.]$|\.lock$/.test(branch)) throw new SiteError(`${where}: "deploy.branch" is not a valid branch name`);
-  return { repo, branch };
 }
 
 export async function loadConfig(siteDir: string, file = 'site.yml'): Promise<{ config: Config; warnings: string[] }> {
@@ -147,7 +134,6 @@ export async function loadConfig(siteDir: string, file = 'site.yml'): Promise<{ 
   const author = read.text('author') ?? title;
   const nav = readNav(data.nav, file);
   const analytics = readAnalytics(read.map('analytics'), file);
-  const deploy = readDeploy(read.map('deploy'), file, warnings);
   return {
     config: {
       title,
@@ -163,7 +149,6 @@ export async function loadConfig(siteDir: string, file = 'site.yml'): Promise<{ 
       head: read.text('head') ?? '',
       images: { widths: [...new Set(widths as number[])].sort((a, b) => a - b), quality },
       slideshow: readSlideshow(read.map('slideshow'), file, warnings),
-      ...(deploy && { deploy }),
     },
     warnings,
   };

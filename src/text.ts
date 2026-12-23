@@ -35,8 +35,10 @@ export function parseYaml(text: string, where: string): Fields {
   return data as Fields;
 }
 
+export const FRONT_MATTER = /^\uFEFF?---\r?\n([\s\S]*?)(?:\r?\n)?---[ \t]*(?:\r?\n|$)/;
+
 export function parseFrontMatter(text: string, where: string): { data: Fields; body: string } {
-  const match = /^\uFEFF?---\r?\n([\s\S]*?)(?:\r?\n)?---[ \t]*(?:\r?\n|$)/.exec(text);
+  const match = FRONT_MATTER.exec(text);
   if (!match) return { data: {}, body: text.trim() };
   return { data: parseYaml(match[1] ?? '', where), body: text.slice(match[0].length).trim() };
 }

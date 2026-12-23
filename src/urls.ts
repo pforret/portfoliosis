@@ -15,13 +15,17 @@ export function makeUrls(baseUrl: string) {
   };
 }
 
+/** Overview of the events that are in no section. */
+export const ALL = 'photos';
+const folder = (section: string) => (section ? `/${section}/` : '/');
+
 /** Site paths, without the base path. A trailing slash means a folder with an index.html. */
 export const paths = {
   home: '/',
   feed: '/feed.xml',
-  section: (section: Pick<Section, 'slug'>) => `/${section.slug}/`,
-  year: (section: string, year: string) => `/${section}/${year}/`,
-  event: (event: Event) => `/${event.section}/${event.year}/${event.slug}/`,
+  section: (section: Pick<Section, 'slug'>) => folder(section.slug || ALL),
+  year: (section: string, year: string) => `${folder(section)}${year}/`,
+  event: (event: Event) => `${folder(event.section)}${event.year}/${event.slug}/`,
   /** Without .html and without trailing slash: GitHub Pages serves <id>.html here, but not <id>/. */
   photo: (event: Event, photo: Photo) => `${paths.event(event)}${photo.id}`,
   variant: (event: Event, photo: Photo, variant: Variant) => `${paths.event(event)}img/${photo.id}-${variant.longEdge}.webp`,

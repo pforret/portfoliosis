@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { build, checkSize } from '../src/build.ts';
@@ -18,13 +18,13 @@ const CONTENT = {
   [`${EVENT}/z.jpg`]: {},
   [`${EVENT}/index.md`]: `---\nsort: name\nlocation: Brussels & more\nphotos:\n  z.jpg: { caption: '${EVIL}' }\n---\nSee [about](/about/) and [me](https://example.com/).\n`,
   'content/portfolio/2018/other/a.jpg': {},
-  'pages/about.md': '---\ntitle: About me\n---\nHello from [the photos](/portfolio/).',
-  'static/favicon.svg': '<svg xmlns="http://www.w3.org/2000/svg"/>',
+  'content/about.md': '---\ntitle: About me\n---\nHello from [the photos](/portfolio/).',
+  'content/static/favicon.svg': '<svg xmlns="http://www.w3.org/2000/svg"/>',
 };
 
 /** Checks every internal link and image in the output with the rules of the preview server. */
 async function brokenLinks(dir: string, prefix: string): Promise<string[]> {
-  const root = join(dir, 'dist');
+  const root = join(dir, 'public');
   const broken: string[] = [];
   let checked = 0;
   for (const file of await files(root)) {
@@ -50,15 +50,14 @@ describe('a complete site', () => {
   afterAll(() => remove(dir));
 
   test('has every kind of page at its address', async () => {
-    const pages = (await files(join(dir, 'dist'))).filter((file) => !file.includes('/img/') && !file.startsWith('assets/'));
+    const pages = (await files(join(dir, 'public'))).filter((file) => !file.includes('/img/') && !file.startsWith('assets/'));
     const other = photoId('a.jpg');
     expect(pages).toEqual([
-      '.nojekyll', '.portfoliosis', '404.html', 'CNAME', 'about/index.html', 'favicon.svg', 'feed.xml', 'index.html',
+      '.portfoliosis', '404.html', 'about/index.html', 'favicon.svg', 'feed.xml', 'index.html',
       'portfolio/2018/index.html', `portfolio/2018/other/${other}.html`, 'portfolio/2018/other/index.html',
       ...[A, B, C].map((id) => `${OUT}/${id}.html`), `${OUT}/index.html`,
       'portfolio/2019/index.html', 'portfolio/index.html', 'sitemap.xml',
     ].sort());
-    expect(await read(dir, 'CNAME')).toBe('photos.example.com\n');
     expect(await read(dir, 'sitemap.xml')).toContain(`<loc>https://photos.example.com/${OUT}/${A}</loc>`);
   });
 
@@ -85,7 +84,7 @@ describe('a complete site', () => {
   });
 
   test('metadata cannot add HTML to a page', async () => {
-    for (const file of (await files(join(dir, 'dist'))).filter((name) => name.endsWith('.html'))) {
+    for (const file of (await files(join(dir, 'public'))).filter((name) => name.endsWith('.html'))) {
       expect(await read(dir, file), file).not.toContain('<script>alert');
     }
     expect(await read(dir, `${OUT}/index.html`)).toContain('&lt;script&gt;');
@@ -104,7 +103,7 @@ describe('a complete site', () => {
     expect(await scripts('index.html')).toEqual(['banner']);
     expect(await scripts(`${OUT}/index.html`)).toEqual(['gallery']);
     for (const file of ['about/index.html', `${OUT}/${A}.html`, 'portfolio/index.html']) expect(await scripts(file)).toEqual([]);
-    expect((await files(join(dir, 'dist/assets'))).filter((file) => file.startsWith('photoswipe-5.4.4/'))).toHaveLength(3);
+    expect((await files(join(dir, 'public/assets'))).filter((file) => file.startsWith('photoswipe-5.4.4/'))).toHaveLength(3);
   });
 
   test('only pages with a grid let photos fade in, over a placeholder on the frame around them', async () => {
@@ -142,7 +141,6 @@ test('the same site below a base path', async () => {
     expect(event).toContain(`<link rel="canonical" href="https://user.github.io/repo/${OUT}/">`);
     expect(event).toContain('<a href="/repo/about/">about</a>');
     expect(event).toContain('data-scheme="light"');
-    expect(await files(join(dir, 'dist'))).not.toContain('CNAME');
   } finally {
     await remove(dir);
   }
@@ -216,9 +214,9 @@ describe('featured photos', () => {
   test('change nothing but the home page', async () => {
     const titles = { [`${EVENT}/index.md`]: '---\nphotos:\n  IMG_20190315_100000.jpg: { title: First, caption: Hello }\n---\n' };
     const [withFlags, without] = [await built({ ...photos, ...marked }), await built({ ...photos, ...titles })];
-    const pages = (await files(join(without, 'dist'))).filter((file) => /\.(html|xml)$/.test(file));
+    const pages = (await files(join(without, 'public'))).filter((file) => /\.(html|xml)$/.test(file));
     expect(pages.length).toBeGreaterThan(10);
-    expect((await files(join(withFlags, 'dist'))).filter((file) => !file.startsWith('assets/'))).toEqual((await files(join(without, 'dist'))).filter((file) => !file.startsWith('assets/')));
+    expect((await files(join(withFlags, 'public'))).filter((file) => !file.startsWith('assets/'))).toEqual((await files(join(without, 'public'))).filter((file) => !file.startsWith('assets/')));
     for (const file of pages.filter((name) => name !== 'index.html')) expect(await read(withFlags, file), file).toBe(await read(without, file));
     expect(await read(without, 'index.html')).toContain('class="rows covers"');
     expect(await read(without, 'index.html')).not.toContain('data-gallery');
@@ -231,7 +229,7 @@ test('output of removed content disappears, and nothing else is touched', async 
     await build(dir);
     await remove(join(dir, 'content/portfolio/2018'));
     await build(dir);
-    expect((await files(join(dir, 'dist'))).filter((file) => file.includes('2018'))).toEqual([]);
+    expect((await files(join(dir, 'public'))).filter((file) => file.includes('2018'))).toEqual([]);
 
     await mkdir(join(dir, 'mine'));
     await writeFile(join(dir, 'mine/thesis.txt'), 'precious');
@@ -239,7 +237,7 @@ test('output of removed content disappears, and nothing else is touched', async 
     for (const out of ['.', '..', '../x', 'content', 'content/x', '/tmp/x']) await expect(build(dir, { out }), out).rejects.toThrow(/must be a separate folder/);
     expect(await files(join(dir, 'mine'))).toEqual(['thesis.txt']);
 
-    await addFiles(dir, { 'static/index.html': 'mine' });
+    await addFiles(dir, { 'content/static/index.html': 'mine' });
     await expect(build(dir)).rejects.toThrow(/would replace a generated file/);
   } finally {
     await remove(dir);
@@ -259,21 +257,20 @@ test.each([
   }
 });
 
-test('size limits of GitHub Pages', () => {
+test('size limits of the hosts', () => {
   const MB = 1024 * 1024;
   const warnings: string[] = [];
-  checkSize(700 * MB, warnings);
+  checkSize(700 * MB, 20_000, warnings);
   expect(warnings).toEqual([]);
-  checkSize(900 * MB, warnings);
-  expect(warnings).toHaveLength(1);
-  expect(() => checkSize(1100 * MB, [])).toThrow(/1024 MB/);
+  checkSize(900 * MB, 20_001, warnings);
+  expect(warnings).toEqual([expect.stringContaining('900 MB'), expect.stringContaining('20001 files')]);
 });
 
 test('the preview server follows the rules of GitHub Pages', async () => {
-  const dir = await makeSite({ [`${EVENT}/a.jpg`]: {}, 'pages/about.md': 'x' });
+  const dir = await makeSite({ [`${EVENT}/a.jpg`]: {}, 'content/about.md': 'x' });
   try {
     await build(dir);
-    const root = join(dir, 'dist');
+    const root = join(dir, 'public');
     const id = photoId('a.jpg');
     const status = async (path: string, prefix = '') => (await answer(root, prefix, path)).status;
     expect(await status(`/${OUT}/${id}`)).toBe(200);
@@ -286,6 +283,52 @@ test('the preview server follows the rules of GitHub Pages', async () => {
     expect(await status('/%')).toBe(404);
     expect(await status('/about/', '/repo')).toBe(404);
     expect(await status('/repo/about/', '/repo')).toBe(200);
+  } finally {
+    await remove(dir);
+  }
+});
+
+test('events without a section: their addresses start with the year, and /photos/ shows them all', async () => {
+  const dir = await makeSite({ 'content/2026/anna-and-tom/a.jpg': {}, 'content/2025/iceland/b.jpg': {}, 'content/2026/iceland/index.md': 'x', 'content/portfolio/2024/other/a.jpg': {}, 'content/about.md': 'x' });
+  try {
+    await build(dir);
+    expect(await brokenLinks(dir, '')).toEqual([]);
+    const pages = (await files(join(dir, 'public'))).filter((file) => file.endsWith('index.html'));
+    expect(pages).toEqual(['2025/iceland/index.html', '2025/index.html', '2026/anna-and-tom/index.html', '2026/index.html', 'about/index.html', 'index.html', 'photos/index.html', 'portfolio/2024/index.html', 'portfolio/2024/other/index.html', 'portfolio/index.html']);
+    const event = await read(dir, '2026/anna-and-tom/index.html');
+    expect(event).toContain('<a href="/photos/" aria-current="true">Photos</a>');
+    expect(event).toContain('<a href="/photos/">Photos</a> / <a href="/2026/">2026</a>');
+    for (const [file, message] of [['content/photos.md', /same URL/], ['content/2026.md', /same URL/], ['content/photos/2020/x/a.jpg', /same URL/]] as const) {
+      await addFiles(dir, { [file]: file.endsWith('.md') ? 'x' : {} });
+      await expect(build(dir), file).rejects.toThrow(message);
+      await remove(join(dir, file));
+      await remove(join(dir, 'content/photos'));
+    }
+  } finally {
+    await remove(dir);
+  }
+});
+
+test('an original in content/static/ stops the build, also one of a draft, and leaves the website as it was', async () => {
+  const dir = await makeSite({ 'content/2026/x/a.jpg': {}, 'content/2026/secret/b.jpg': { colour: '#123456' }, 'content/2026/secret/index.md': '---\ndraft: true\n---\n' });
+  try {
+    await build(dir);
+    const before = await files(join(dir, 'public'));
+    await mkdir(join(dir, 'content/static'));
+    for (const file of ['x/a.jpg', 'secret/b.jpg']) {
+      await copyFile(join(dir, 'content/2026', file), join(dir, 'content/static/header.jpg'));
+      await expect(build(dir)).rejects.toThrow(/header\.jpg is an original photo/);
+    }
+    expect(await files(join(dir, 'public'))).toEqual(before);
+  } finally {
+    await remove(dir);
+  }
+});
+
+test('a site of version 0.2 gets instructions', async () => {
+  const dir = await makeSite({ 'content/2026/x/a.jpg': {}, 'pages/about.md': 'x', 'static/logo.svg': 'x' });
+  try {
+    await expect(build(dir)).rejects.toThrow(/pages\/ to content\/, and the folder static\/ to content\/static\//);
   } finally {
     await remove(dir);
   }

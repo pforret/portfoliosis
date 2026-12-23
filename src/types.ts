@@ -15,7 +15,7 @@ export type Theme = {
   /** Room around the photos in a grid; `single` also shows them one per screen. */
   spacing: (typeof SPACINGS)[number];
   colors: Partial<Record<ColourName, string>>;
-  /** A Google Fonts family, a font file in static/, or nothing for the fonts of the visitor's device. */
+  /** A Google Fonts family, a font file in content/static/, or nothing for the fonts of the visitor's device. */
   font: { text?: string; heading?: string };
   logo?: string;
   favicon?: string;
@@ -25,7 +25,6 @@ export type Theme = {
 export const TRANSITIONS = ['morph', 'fade', 'black', 'blur', 'none'] as const;
 /** `banner` is the number of events on the home page; 0 is no banner. */
 export type Slideshow = { seconds: number; transition: (typeof TRANSITIONS)[number]; banner: number };
-export type Deploy = { repo: string; branch: string };
 
 export type Config = {
   title: string;
@@ -43,7 +42,6 @@ export type Config = {
   head: string;
   images: { widths: number[]; quality: number };
   slideshow: Slideshow;
-  deploy?: Deploy;
 };
 
 /** Local date-time text, `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM[:SS]`. Never converted between time zones. */
@@ -79,6 +77,7 @@ export type Photo = {
 export type Event = {
   slug: string;
   year: string;
+  /** Empty for `content/<year>/<event>`, without a section. */
   section: string;
   title: string;
   date: LocalDate;
@@ -95,6 +94,7 @@ export type Event = {
 export type Shown = { event: Event; photo: Photo };
 
 export type Year = { year: string; events: Event[] };
+/** The events of `content/<year>/` are in a section with an empty slug. */
 export type Section = { slug: string; title: string; years: Year[] };
 export type Page = { slug: string; title: string; description?: string; order: number; body: string };
 export type Site = { config: Config; sections: Section[]; pages: Page[]; warnings: string[] };

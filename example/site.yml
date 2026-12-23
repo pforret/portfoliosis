@@ -12,9 +12,9 @@ theme:
   # spacing: airy           # room around the photos: tight (default), airy or single (one per screen)
   colors:                   # keep the quotes; also: background, text, quiet, line
     accent: "#e0785a"
-  # font:                   # Google Fonts name, or a .woff2 file in static/
+  # font:                   # Google Fonts name, or a .woff2 file in content/static/
   #   text: Nunito
-  # logo: logo.svg          # these three are files in static/
+  # logo: logo.svg          # these three are files in content/static/
   # css: extra.css
   favicon: favicon.svg
 
@@ -24,7 +24,7 @@ theme:
 
 footer: "Photos from [Unsplash](https://unsplash.com/) · [About](/about/)"
 
-social:                     # any free Font Awesome icon, or an .svg file in static/
+social:                     # any free Font Awesome icon, or an .svg file in content/static/
   - icon: fontawesome/brands/instagram
     link: https://www.instagram.com/
   - icon: fontawesome/brands/flickr
@@ -46,7 +46,3 @@ slideshow:
   seconds: 5                # time per photo, in the lightbox and the banner on the home page
   transition: blur         # morph, fade, black, blur or none
   banner: 5                 # number of newest events in the banner; 0 is no banner
-
-# deploy:                   # for the command "deploy"
-#   repo: git@github.com:user/repo.git
-#   branch: gh-pages

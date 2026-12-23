@@ -6,3 +6,6 @@ test-results/
 playwright-report/
 .idea/
 .DS_Store
+/lib/
+public/
+public-*/

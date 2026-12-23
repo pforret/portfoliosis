@@ -41,11 +41,11 @@ describe('published images', () => {
   });
 
   test('have no serial number, thumbnail or other metadata', async () => {
-    const images = (await files(join(dir, 'dist'))).filter((file) => /\.(webp|jpe?g|png|tiff?)$/.test(file));
+    const images = (await files(join(dir, 'public'))).filter((file) => /\.(webp|jpe?g|png|tiff?)$/.test(file));
     expect(images).toHaveLength(4 + 1 + 2 + 1);
     await new ExifToolRun().use(async (tool) => {
       for (const file of images) {
-        const path = join(dir, 'dist', file);
+        const path = join(dir, 'public', file);
         const tags = Object.keys(await tool.read(path));
         expect(tags.filter((tag) => /serial|thumbnail|artist|^model$|^make$/i.test(tag)), file).toEqual([]);
         const { exif, xmp, iptc, icc } = await sharp(path).metadata();
@@ -56,8 +56,8 @@ describe('published images', () => {
 
   test('are upright, at most 2400px, and never larger than the source', async () => {
     const sizes = async (id: string) => {
-      const found = (await files(join(dir, 'dist'))).filter((file) => file.includes(`/img/${id}`) && file.endsWith('.webp'));
-      return Promise.all(found.map(async (file) => sharp(join(dir, 'dist', file)).metadata().then(({ width, height }) => `${width}x${height}`)));
+      const found = (await files(join(dir, 'public'))).filter((file) => file.includes(`/img/${id}`) && file.endsWith('.webp'));
+      return Promise.all(found.map(async (file) => sharp(join(dir, 'public', file)).metadata().then(({ width, height }) => `${width}x${height}`)));
     };
     const { photoId } = await import('../src/scan.ts');
     expect((await sizes(photoId('large.jpg'))).sort()).toEqual(['1067x1600', '1600x2400', '267x400', '533x800'].sort());
@@ -65,10 +65,10 @@ describe('published images', () => {
   });
 
   test('do not include the originals', async () => {
-    const output = await files(join(dir, 'dist'));
+    const output = await files(join(dir, 'public'));
     expect(output.filter((file) => /large|small|\.md$/.test(file))).toEqual([]);
     const original = await readFile(join(dir, EVENT, 'small.jpg'));
-    for (const file of output) expect((await readFile(join(dir, 'dist', file))).equals(original), file).toBe(false);
+    for (const file of output) expect((await readFile(join(dir, 'public', file))).equals(original), file).toBe(false);
   });
 });
 

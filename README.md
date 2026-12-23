@@ -23,78 +23,113 @@ npm install
 npm run demo
 ```
 
-Open <http://localhost:4000/portfoliosis-example/>. You see the site in [`example/`](example), with two series of
+Open the address it shows. You see the site in [`example/`](example), with two series of
 photos from Unsplash: countries and sports. Leave the command running and change something, such as `title` in
 `example/site.yml`: the page in your browser reloads by itself. Ctrl+C stops it.
 
-## Use your own photos
+## Make your own site
 
-1. Make a folder for your site, outside `portfoliosis/`, with a folder for your first series. The path must be
-   `content/`, a section, a year and a name:
+Every site is a folder with a git repository of its own, that installs Portfoliosis with npm:
 
-   ```bash
-   mkdir -p ~/sites/photos/content/portfolio/2026/iceland
-   ```
+```bash
+mkdir weddingphotos_com && cd weddingphotos_com
+git init
+npm install "github:pforret/portfoliosis#semver:^0.3.0"
+npx portfoliosis init
+```
 
-2. Copy your photos into that last folder. JPEG, PNG, TIFF and WebP all work, and the originals are never changed.
+`init` asks for the title and the public address, and offers to copy your first series of photos. It makes `site.yml`,
+`content/` and a few files for git, npm and Cloudflare, and never replaces a file. npm may warn that Portfoliosis has an
+install script: that is the one that compiles it.
 
-3. Make the file `~/sites/photos/site.yml` with at least these two lines:
+Then, each time you have new photos:
 
-   ```yaml
-   title: My Photos
-   baseUrl: https://photos.example.com/
-   ```
+1. Put them in `content/<year>/<name-of-series>/`, such as `content/2026/anna-and-tom/`. JPEG, PNG, TIFF and WebP all work,
+   and the originals are never changed.
+2. `npx portfoliosis index` writes an [`index.md`](#indexmd-of-a-series) for the series, with a line for each photo where
+   you can type captions. Run it again after adding photos: it only adds what is new.
+3. `npx portfoliosis serve` shows the site on <http://localhost:4000/>. Leave it running; the page follows every change.
+4. `npx portfoliosis deploy` makes the website and pushes it, after you type `yes`.
 
-   `baseUrl` is the address where the site will be published; if you do not know it yet, keep this one.
+**Your original photos are not in git**, and so not in the repository: make your own backup of them.
 
-4. Look at the result, from the `portfoliosis/` folder:
-
-   ```bash
-   npm run demo -- ~/sites/photos
-   ```
-
-   Open <http://localhost:4000/>. Add series, texts and settings while it runs; the page keeps up.
-
-5. Make the website itself, in `~/sites/photos/dist/`:
-
-   ```bash
-   node src/cli.ts build ~/sites/photos
-   ```
-
-   Publish that folder [on GitHub Pages](#publish-on-github-pages) with one command, or on another web host. The host must
-   show `/iceland/ag6u4.html` at the address `/iceland/ag6u4`. Cloudflare does; on nginx use
-   `try_files $uri $uri.html $uri/ =404;`.
-
-Next: give a series a title, a cover and captions with an [`index.md`](#indexmd-of-an-event), choose colours and fonts
-in [`site.yml`](#siteyml), and pick the best photos for the [home page](#home-page). The files in `example/` show how.
-
-To update Portfoliosis, run `git pull` and `npm install` in its folder. Your site is a separate folder, so it stays as it is.
+To update Portfoliosis, run `npm update`, and look at the site with `serve` before you deploy. While the version is below 1,
+a new middle number (0.3 → 0.4) can need changes to your site; `npm update` does not take that step by itself.
 
 ## Commands
 
 ```bash
-node src/cli.ts build <site-folder>     # makes the website in <site-folder>/dist
-node src/cli.ts serve <site-folder>     # shows the last build on http://localhost:4000
-node src/cli.ts deploy <site-folder>    # publishes it on GitHub Pages, after you say yes
-npm run demo -- <site-folder>           # builds, shows, and does both again after every change
+npx portfoliosis init      # makes a new site, by asking questions
+npx portfoliosis index     # makes or completes the index.md of every series
+npx portfoliosis serve     # shows the site, and follows every change
+npx portfoliosis build     # makes the website in public/
+npx portfoliosis push      # commits the site and pushes it, after you say yes
+npx portfoliosis deploy    # build + push
 ```
 
-Options: `--config <file>` (default `site.yml`), `--out <folder>` (default `dist`), `--port <number>`.
+They work in the folder of the site and in every folder inside it, or on another one: `npx portfoliosis build ~/sites/photos`.
+Inside a series, `index` only does that series.
+
+Options: `--config <file>` (default `site.yml`), `--out <folder>` (default `public`), `--port <number>` (default 4000, or
+the next free one).
+
+## Publish
+
+`push` commits everything in the folder, with `public/`, and pushes it to the remote of your git repository. It first shows
+what will be in the commit. It never forces a push, and stops when an original photo would go along. Set the remote once:
+
+```bash
+git remote add origin git@github.com:user/weddingphotos_com.git
+```
+
+After that your host publishes `public/` after every push. Nothing has to be built there.
+
+**Cloudflare**: make a Worker from the repository. Leave the build command empty, use `npx wrangler deploy` as deploy command,
+and set the build variable `SKIP_DEPENDENCY_INSTALL` to `1`. The settings are in `wrangler.jsonc`, made by `init`.
+
+**Laravel Forge**: set the web directory to `/public`, and remove the build steps from the deploy script. Photo pages have
+addresses without `.html`, so they **only work with these lines** in the nginx settings of the site:
+
+```nginx
+location / { try_files $uri $uri.html $uri/ =404; }
+error_page 404 /404.html;
+```
+
+**GitHub Pages**: choose "GitHub Actions" as source in the settings of the repository, and add `.github/workflows/pages.yml`:
+
+```yaml
+on: { push: { branches: [main] } }
+permissions: { contents: read, pages: write, id-token: write }
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: github-pages
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/upload-pages-artifact@v5
+        with: { path: public }
+      - uses: actions/deploy-pages@v5
+```
+
+Every version of the website stays in git, so the repository grows with each photo you replace, and new `images` settings add
+all photos again. GitHub advises at most 1 GB; the build warns from 800 MB, and above the 20000 files of Cloudflare's free plan.
 
 ## A site
 
 ```
-photos/
-  site.yml                                 settings
-  content/portfolio/2019/winter-in-the-alps/
-    index.md                               optional
-    IMG_20190315_181005.jpg ...
-  pages/about.md                           becomes /about/
-  static/                                  favicon, logo: copied unchanged, metadata included
+weddingphotos_com/
+  site.yml                      settings
+  content/
+    2026/anna-and-tom/          a series, at /2026/anna-and-tom/
+      index.md                  optional
+      IMG_20260512_181005.jpg ...
+    about.md                    a page, at /about/
+    static/                     favicon, logo: copied to the root as they are, metadata included
+  public/                       the website, made by build
 ```
 
-The folders are the URL: `/portfolio/2019/winter-in-the-alps/`. Put `dist/` and `.cache/`
-in the `.gitignore` of the site.
+The folders are the URL, and `/photos/` shows all years. For a site with several kinds of work you can put a section above the
+years: `content/portfolio/2026/anna-and-tom/` becomes `/portfolio/2026/anna-and-tom/`, with "Portfolio" in the menu.
 
 ### site.yml
 
@@ -113,9 +148,9 @@ theme:
   colors:                      # keep the quotes: YAML reads a bare # as a comment
     accent: "#e0785a"          # also: background, text, quiet, line
   font:
-    text: Nunito               # a Google Fonts name, or a .woff2 file in static/
+    text: Nunito               # a Google Fonts name, or a .woff2 file in content/static/
     heading: Abril Fatface     # default: the same as text
-  logo: logo.svg               # files in static/
+  logo: logo.svg               # files in content/static/
   favicon: favicon.png
   css: extra.css               # your own style sheet, loaded last
 
@@ -125,7 +160,7 @@ nav:                           # default: all sections and pages
 
 footer: "© 2011-{year} Your Name · [Contact](/contact/)"       # Markdown
 
-social:                        # any free Font Awesome icon, or an .svg file in static/
+social:                        # any free Font Awesome icon, or an .svg file in content/static/
   - icon: fontawesome/brands/instagram
     link: https://www.instagram.com/example/
 
@@ -144,10 +179,6 @@ slideshow:
   seconds: 5                   # time per photo, in the lightbox and the banner
   transition: morph            # morph, fade, black, blur or none
   banner: 5                    # number of newest events on the home page; 0 is no banner
-
-deploy:
-  repo: git@github.com:user/repo.git
-  branch: gh-pages             # default
 ```
 
 - **Spacing** is the room around the photos. `tight` fills the screen from edge to edge, with narrow gaps. `airy`
@@ -158,7 +189,7 @@ deploy:
 - **Analytics** only runs on the address in `baseUrl`, so your own preview is not counted. Google
   Analytics sets cookies; there is no consent banner.
 
-### index.md of an event
+### index.md of a series
 
 ```yaml
 ---
@@ -209,19 +240,6 @@ The transition is used for the slideshow, the arrows and the banner:
 Visitors who asked their device for less motion get no effects, and neither do browsers from before
 Chrome 111, Safari 18 and Firefox 144.
 
-## Publish on GitHub Pages
-
-1. Make a repository on GitHub, and put its address under `deploy` in `site.yml`.
-2. Run `node src/cli.ts deploy ~/sites/photos`. It builds the site, shows what will change, and publishes
-   after you type `yes`. Only `dist/` is published, never your original photos.
-3. The first time, in the settings of the repository, choose Pages → Deploy from a branch → `gh-pages`, `/ (root)`.
-
-- Set your own domain in the settings on GitHub **and** in `baseUrl`. If they differ, deploy stops.
-- Deploy only uses a branch that is new or that it made itself, so it cannot overwrite something else.
-- Every deploy is kept as a commit, so you can go back to an earlier one. Photos you replace therefore stay in
-  the repository, and it grows; new `images` settings add all photos again. GitHub advises at most 1 GB. To start
-  afresh, set another `branch`, deploy, choose that branch on GitHub, and delete the old one there.
-
 ## Good to know
 
 - **RSS**: `/feed.xml` has the 20 newest events, by the date of the event.
@@ -229,13 +247,13 @@ Chrome 111, Safari 18 and Firefox 144.
 - **Photo URLs** such as `.../ag6u4` are made from the filename. Adding, removing or exporting photos
   again does not change them; renaming a file does, unless you set `id`.
 - **Privacy**: published photos have no metadata at all, so no camera serial numbers either. The
-  originals are never published. Everything in `static/` is published as it is.
-- **Size**: photos are published at 2400px at most. GitHub Pages allows 1 GB per site; the build warns
-  from 800 MB.
+  originals are never published. Everything in `content/static/` is published as it is.
+- **Size**: photos are published at 2400px at most.
 
 ## Develop
 
 ```bash
+npm run demo             # shows example/, and follows changes to the code too
 npm run typecheck
 npm test                 # twice, in two time zones
 npx playwright install chromium firefox webkit && npm run test:e2e

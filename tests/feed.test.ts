@@ -40,6 +40,6 @@ test('full addresses, escaped text and the size of the picture', async () => {
   expect(items[1]).toContain(`<guid>${event}</guid>`);
   expect(items[1]).toContain('Some text &amp;amp; more');
   const [, path, length] = /<enclosure url="https:\/\/user\.github\.io\/repo\/([^"]+)" length="(\d+)" type="image\/jpeg"\/>/.exec(items[1]!)!;
-  expect((await stat(join(dir, 'dist', path!))).size).toBe(Number(length));
+  expect((await stat(join(dir, 'public', path!))).size).toBe(Number(length));
   expect(await read(dir, 'index.html')).toContain('type="application/rss+xml" title="Me &amp; &lt;you&gt;" href="/repo/feed.xml"');
 });

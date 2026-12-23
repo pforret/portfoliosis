@@ -168,7 +168,7 @@ Hello *there*.
   test('two folders or pages with the same URL are an error', async () => {
     const dir = await site({ [`${EVENT}/a.jpg`]: {}, 'content/portfolio/2019/Chocolate marathon Brussels/a.jpg': {} });
     await expect(scan(dir)).rejects.toThrow(/same URL/);
-    const other = await site({ [`${EVENT}/a.jpg`]: {}, 'pages/portfolio.md': 'x' });
+    const other = await site({ [`${EVENT}/a.jpg`]: {}, 'content/portfolio.md': 'x' });
     await expect(scanPages(other, (await scan(other)).sections, [])).rejects.toThrow(/same URL/);
   });
 });

@@ -21,12 +21,12 @@ export type PreparedTheme = {
   warnings: string[];
 };
 
-/** Turns the settings in site.yml into CSS, font files and icons. `files` are the files in static/. */
+/** Turns the settings in site.yml into CSS, font files and icons. `files` are the files in content/static/. */
 export async function prepareTheme(config: Config, siteDir: string, files: Map<string, string>): Promise<PreparedTheme> {
   const { theme } = config;
   const warnings: string[] = [];
   const inStatic = (path: string, setting: string) => {
-    if (!files.has(path.slice(1))) throw new SiteError(`${setting}: there is no file static${path}`);
+    if (!files.has(path.slice(1))) throw new SiteError(`${setting}: there is no file content/static${path}`);
   };
   for (const key of ['logo', 'favicon', 'css'] as const) if (theme[key]) inStatic(theme[key], `theme.${key}`);
 
@@ -77,19 +77,19 @@ export async function prepareTheme(config: Config, siteDir: string, files: Map<s
 
 const CSS_NAMES = { accent: 'accent', background: 'bg', text: 'text', quiet: 'quiet', line: 'line' } satisfies Record<keyof Theme['colors'], string>;
 
-/** `instagram`, `fontawesome/brands/instagram` as in MkDocs, or an .svg file in static/. */
+/** `instagram`, `fontawesome/brands/instagram` as in MkDocs, or an .svg file in content/static/. */
 async function loadIcon(name: string, files: Map<string, string>): Promise<string> {
   let svg: string | undefined;
   if (name.endsWith('.svg')) {
     const source = files.get(name.replace(/^\/+/, ''));
-    if (!source) throw new SiteError(`social: there is no icon file static/${name.replace(/^\/+/, '')}`);
+    if (!source) throw new SiteError(`social: there is no icon file content/static/${name.replace(/^\/+/, '')}`);
     svg = await readFile(source, 'utf8');
   } else {
     const match = /^(?:fontawesome\/(brands|solid|regular)\/)?([a-z0-9-]+)$/.exec(name);
     for (const style of match ? (match[1] ? [match[1]] : ['brands', 'solid']) : []) {
       svg ??= await readFile(fileURLToPath(import.meta.resolve(`@fortawesome/fontawesome-free/svgs/${style}/${match![2]}.svg`)), 'utf8').catch(() => undefined);
     }
-    if (!svg) throw new SiteError(`social: unknown icon "${name}". Find names on https://fontawesome.com/search?ic=free, or use an .svg file in static/.`);
+    if (!svg) throw new SiteError(`social: unknown icon "${name}". Find names on https://fontawesome.com/search?ic=free, or use an .svg file in content/static/.`);
   }
   const start = svg.indexOf('<svg');
   if (start < 0) throw new SiteError(`social: ${name} is not an SVG file`);

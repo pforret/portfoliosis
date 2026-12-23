@@ -40,7 +40,7 @@ export async function addFiles(dir: string, files: Record<string, string | Photo
 export const photo = ({ width = 300, height = 200, colour = '#8a4b2f' }: PhotoSpec) =>
   sharp({ create: { width, height, channels: 3, background: colour } }).jpeg();
 
-export const read = (dir: string, file: string) => readFile(join(dir, 'dist', file), 'utf8');
+export const read = (dir: string, file: string) => readFile(join(dir, 'public', file), 'utf8');
 
 export async function files(dir: string): Promise<string[]> {
   const entries = await readdir(dir, { recursive: true, withFileTypes: true });

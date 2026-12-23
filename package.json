@@ -1,6 +1,6 @@
 {
   "name": "portfoliosis",
-  "version": "0.2.4",
+  "version": "0.3.0",
   "description": "Static site generator for photography portfolios",
   "license": "MIT",
   "private": true,
@@ -9,13 +9,19 @@
     "node": ">=24"
   },
   "bin": {
-    "portfoliosis": "src/cli.ts"
+    "portfoliosis": "lib/cli.js"
   },
+  "files": [
+    "lib",
+    "assets"
+  ],
   "scripts": {
+    "prepare": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "test": "TZ=America/Los_Angeles vitest run && TZ=Asia/Tokyo vitest run",
     "test:e2e": "playwright test",
-    "demo": "node scripts/demo.ts"
+    "init": "node src/cli.ts init",
+    "demo": "node --watch --watch-preserve-output src/cli.ts serve example"
   },
   "dependencies": {
     "@fortawesome/fontawesome-free": "^7.3.1",

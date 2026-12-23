@@ -29,13 +29,13 @@ export default async function setup(): Promise<() => Promise<void>> {
     })),
   });
   await build(site);
-  await build(site, { configFile: 'site.light.yml', out: 'dist-light' });
+  await build(site, { configFile: 'site.light.yml', out: 'public-light' });
   await build(long);
   await build(spacious);
-  await build(spacious, { configFile: 'site.single.yml', out: 'dist-single' });
+  await build(spacious, { configFile: 'site.single.yml', out: 'public-single' });
 
   const prefix = '/portfoliosis-example';
-  const servers = [await serve(join(site, 'dist'), prefix, 0), await serve(join(site, 'dist-light'), prefix, 0), await serve(join(long, 'dist'), '', 0), await serve(join(spacious, 'dist'), '', 0), await serve(join(spacious, 'dist-single'), '', 0)];
+  const servers = [await serve(join(site, 'public'), prefix, 0), await serve(join(site, 'public-light'), prefix, 0), await serve(join(long, 'public'), '', 0), await serve(join(spacious, 'public'), '', 0), await serve(join(spacious, 'public-single'), '', 0)];
   const address = (i: number, path: string) => `http://127.0.0.1:${(servers[i]!.address() as AddressInfo).port}${path}`;
   process.env.DARK_URL = address(0, prefix);
   process.env.LIGHT_URL = address(1, prefix);
