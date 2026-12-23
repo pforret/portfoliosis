@@ -64,6 +64,7 @@ a new middle number (0.3 → 0.4) can need changes to your site; `npm update` do
 ```bash
 npx portfoliosis init      # makes a new site, by asking questions
 npx portfoliosis index     # makes or completes the index.md of every series
+npx portfoliosis check     # lists photos that may be better removed
 npx portfoliosis serve     # shows the site, and follows every change
 npx portfoliosis build     # makes the website in public/
 npx portfoliosis push      # commits the site and pushes it, after you say yes
@@ -71,7 +72,12 @@ npx portfoliosis deploy    # build + push
 ```
 
 They work in the folder of the site and in every folder inside it, or on another one: `npx portfoliosis build ~/sites/photos`.
-Inside a series, `index` only does that series.
+Inside a series, `index` and `check` only do that series.
+
+`check` helps you to select. It names the photos that may be too blurry, flat, dark or overexposed, the blurriest of each
+series first, and never changes or removes anything. It is advice: it does not know what a photo is about, so expect soft photos
+that you want to keep, and blur that it misses, such as moving hands in a sharp photo. Grain does not count as sharpness. Set
+`check: false` in `index.md` for a photo or a series that you want to keep, and it is not named again.
 
 Options: `--config <file>` (default `site.yml`), `--out <folder>` (default `public`), `--port <number>` (default 4000, or
 the next free one).
@@ -235,6 +241,7 @@ photos:
     hidden: false
     featured: true                   # show it on the home page
     watermark: true                  # wins over that of the series
+    check: false                     # leave it out of "portfoliosis check"; also possible for the series
 ---
 Text about the event, in Markdown.
 ```

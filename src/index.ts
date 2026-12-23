@@ -3,7 +3,7 @@ import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { isMap, parseDocument, stringify } from 'yaml';
 import { readMetadata } from './metadata.ts';
-import { findEvents, IMAGE, list } from './scan.ts';
+import { findEvents, IMAGE, list, type EventFolder } from './scan.ts';
 import { fieldReader, FRONT_MATTER, parseFrontMatter, titleCase, type Fields } from './text.ts';
 import { SiteError } from './types.ts';
 
@@ -17,17 +17,22 @@ export async function findSite(folder: string, configFile = 'site.yml'): Promise
   }
 }
 
+/** The series in or below `folder`, or the one that `folder` is inside of. */
+export async function chooseSeries(siteDir: string, folder: string, warnings: string[]): Promise<EventFolder[]> {
+  const target = resolve(folder);
+  const chosen = (await findEvents(siteDir, warnings)).filter(({ dir }) => dir === target || dir.startsWith(target + sep) || target.startsWith(dir + sep));
+  if (!chosen.length) throw new SiteError(`No series found in ${target}; put photos in content/<year>/<name-of-series>/`);
+  return chosen;
+}
+
 /**
  * Makes or completes the index.md of every series in or below `folder`: a line for every photo, ready for captions.
  * What is there already is never changed.
  */
 export async function indexSeries(siteDir: string, folder = siteDir): Promise<{ results: Indexed[]; warnings: string[] }> {
   const warnings: string[] = [];
-  const target = resolve(folder);
-  const chosen = (await findEvents(siteDir, warnings)).filter(({ dir }) => dir === target || dir.startsWith(target + sep) || target.startsWith(dir + sep));
-  if (!chosen.length) throw new SiteError(`No series found in ${target}; put photos in content/<year>/<name-of-series>/`);
   const results: Indexed[] = [];
-  for (const { dir, name } of chosen) {
+  for (const { dir, name } of await chooseSeries(siteDir, folder, warnings)) {
     const files = await list(dir, 'files');
     const photos = files.filter((file) => IMAGE.test(file));
     const index = files.find((file) => file.toLowerCase() === 'index.md');

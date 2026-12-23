@@ -62,3 +62,10 @@ test('after the first build only new photos are shown, and an error starts on it
   finish(false);
   expect(text()).toMatch(/photo 1 of 3 {2}1\.jpg\n$/);
 });
+
+test('check measures photos, and says so', () => {
+  const { show, finish, text } = screen(false);
+  for (const done of [0, 3]) show({ ...photos(done), measure: true } as Progress);
+  finish(true);
+  expect(text()).toBe('Checking 3 photos ...\nMeasuring: photo 3 of 3\n');
+});

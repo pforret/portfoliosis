@@ -3,6 +3,7 @@ import { relative, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { parseArgs } from 'node:util';
 import { build, type BuildResult } from './build.ts';
+import { checkPhotos } from './check.ts';
 import { findSite, indexSeries } from './index.ts';
 import { askAnswers, createSite } from './init.ts';
 import { preview } from './preview.ts';
@@ -15,13 +16,14 @@ const HELP = `Usage: portfoliosis <command> [folder] [options]
 Commands
   init     make a new site in this folder, by asking questions
   index    make or complete the index.md of every series, with a line for each photo
+  check    list photos that may be better removed: blurry, flat, dark or overexposed
   serve    show the site on this computer; follows every change
   build    make the website in public/
   push     commit the site and push it, after you say yes; your host publishes public/
   deploy   build + push
 
 The folder is that of the site, or one inside it; the default is the current folder.
-"index" only does the series in that folder.
+"index" and "check" only do the series in that folder.
 
 Options
   --config <file>   settings file in the site folder (default: site.yml)
@@ -29,7 +31,7 @@ Options
   --port <number>   port for serve (default: 4000, or the next free one)
 `;
 
-const COMMANDS = ['init', 'index', 'serve', 'build', 'push', 'deploy'];
+const COMMANDS = ['init', 'index', 'check', 'serve', 'build', 'push', 'deploy'];
 type Options = { configFile: string; out: string };
 
 const count = (total: number, one: string) => `${total} ${one}${total === 1 ? '' : 's'}`;
@@ -86,6 +88,17 @@ async function runIndex(siteDir: string, folder: string): Promise<void> {
     console.log(`${file}: ${created ? `made, with ${count(added.length, 'photo')}` : added.length ? `added ${added.join(', ')}` : 'complete'}`);
     if (missing.length) console.warn(`  Not found, renamed or removed? ${missing.join(', ')}`);
   }
+}
+
+async function runCheck(siteDir: string, folder: string): Promise<void> {
+  // The list itself can be piped to a file or another command.
+  const { show, finish } = showProgress(process.stderr);
+  const { results, checked, warnings } = await checkPhotos(siteDir, folder, show).finally(() => finish(true));
+  warn(warnings);
+  for (const { file, reasons } of results) console.log(`${file}: maybe remove this photo, because it's ${reasons.join(' and ')}`);
+  console.log(results.length
+    ? `${results.length} of ${count(checked, 'photo')} may be better removed. To keep one, and not see it here again, set "check: false" for it in index.md.`
+    : `${count(checked, 'photo')} checked, nothing to remove`);
 }
 
 async function runServe(siteDir: string, configFile: string, port?: number): Promise<void> {
@@ -151,6 +164,7 @@ async function main(): Promise<void> {
   const siteDir = await findSite(folder ?? '.', values.config);
   const options: Options = { configFile: values.config, out: values.out };
   if (command === 'index') return runIndex(siteDir, resolve(folder ?? '.'));
+  if (command === 'check') return runCheck(siteDir, resolve(folder ?? '.'));
   if (command === 'serve') return runServe(siteDir, values.config, port);
   if (command === 'build') return runBuild(siteDir, options);
   return runPush(siteDir, options, command === 'deploy');

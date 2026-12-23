@@ -140,7 +140,7 @@ export async function createSite({ siteDir, title, baseUrl, series, year, photos
   const install = await write('package.json', `${JSON.stringify({
     name,
     private: true,
-    scripts: Object.fromEntries(['index', 'serve', 'build', 'push', 'deploy'].map((command) => [command, `portfoliosis ${command}`])),
+    scripts: Object.fromEntries(['index', 'check', 'serve', 'build', 'push', 'deploy'].map((command) => [command, `portfoliosis ${command}`])),
     dependencies: { portfoliosis: `github:pforret/portfoliosis#semver:^${version}` },
   }, null, 2)}\n`);
   await write('wrangler.jsonc', `// Only used when the site is on Cloudflare.\n${JSON.stringify({

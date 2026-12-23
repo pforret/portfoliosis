@@ -10,8 +10,8 @@ export const IMAGE = /\.(jpe?g|png|tiff?|webp)$/i;
 const YEAR = /^\d{4}$/;
 /** In content/, but copied to the root of the website as it is. */
 export const STATIC = 'static';
-const EVENT_KEYS = ['title', 'date', 'location', 'description', 'cover', 'sort', 'draft', 'watermark', 'photos'];
-const PHOTO_KEYS = ['title', 'caption', 'alt', 'id', 'date', 'hidden', 'featured', 'watermark'];
+const EVENT_KEYS = ['title', 'date', 'location', 'description', 'cover', 'sort', 'draft', 'watermark', 'check', 'photos'];
+const PHOTO_KEYS = ['title', 'caption', 'alt', 'id', 'date', 'hidden', 'featured', 'watermark', 'check'];
 const CROCKFORD = '0123456789abcdefghjkmnpqrstvwxyz';
 
 /**
