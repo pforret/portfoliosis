@@ -254,7 +254,8 @@ stay in the menu and in the banner.
 ## Lightbox and slideshow
 
 A click on a photo opens it over the page. The address becomes that of the photo, so it can be shared; Back
-returns to the event. The left and right arrow keys go to the previous and next photo, also on the page of a photo. The play button, or the space bar, starts the slideshow; any key, click or swipe stops it.
+returns to the event. The left and right arrow keys go to the previous and next photo, also on the page of a
+photo. The play button, or the space bar, starts the slideshow; any key, click or swipe stops it.
 
 The transition is used for the slideshow, the arrows and the banner:
 
