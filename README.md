@@ -12,17 +12,71 @@ of plain files: nothing to hack, nothing to update.
 - Dates and keywords read from the photos
 - Dark or light, chosen per site
 
-## Use
+## Try it
 
-Needs Node 24 or newer.
+You need [git](https://git-scm.com/) and [Node](https://nodejs.org/) 24 or newer (check with `node --version`).
 
 ```bash
+git clone https://github.com/pforret/portfoliosis.git
+cd portfoliosis
 npm install
-node src/cli.ts build ~/sites/photos    # makes ~/sites/photos/dist
-node src/cli.ts serve ~/sites/photos    # shows it on http://localhost:4000
-node src/cli.ts deploy ~/sites/photos   # publishes it on GitHub Pages, after you say yes
-npm run demo                            # the site in example/; rebuilds and reloads after every change
-npm run demo -- ~/sites/photos          # the same for your own site
+npm run demo
+```
+
+Open <http://localhost:4000/portfoliosis-example/>. You see the site in [`example/`](example), with two series of
+photos from Unsplash: countries and sports. Leave the command running and change something, such as `title` in
+`example/site.yml`: the page in your browser reloads by itself. Ctrl+C stops it.
+
+## Use your own photos
+
+1. Make a folder for your site, outside `portfoliosis/`, with a folder for your first series. The path must be
+   `content/`, a section, a year and a name:
+
+   ```bash
+   mkdir -p ~/sites/photos/content/portfolio/2026/iceland
+   ```
+
+2. Copy your photos into that last folder. JPEG, PNG, TIFF and WebP all work, and the originals are never changed.
+
+3. Make the file `~/sites/photos/site.yml` with at least these two lines:
+
+   ```yaml
+   title: My Photos
+   baseUrl: https://photos.example.com/
+   ```
+
+   `baseUrl` is the address where the site will be published; if you do not know it yet, keep this one.
+
+4. Look at the result, from the `portfoliosis/` folder:
+
+   ```bash
+   npm run demo -- ~/sites/photos
+   ```
+
+   Open <http://localhost:4000/>. Add series, texts and settings while it runs; the page keeps up.
+
+5. Make the website itself, in `~/sites/photos/dist/`:
+
+   ```bash
+   node src/cli.ts build ~/sites/photos
+   ```
+
+   Publish that folder [on GitHub Pages](#publish-on-github-pages) with one command, or on another web host. The host must
+   show `/iceland/ag6u4.html` at the address `/iceland/ag6u4`. Cloudflare does; on nginx use
+   `try_files $uri $uri.html $uri/ =404;`.
+
+Next: give a series a title, a cover and captions with an [`index.md`](#indexmd-of-an-event), choose colours and fonts
+in [`site.yml`](#siteyml), and pick the best photos for the [home page](#home-page). The files in `example/` show how.
+
+To update Portfoliosis, run `git pull` and `npm install` in its folder. Your site is a separate folder, so it stays as it is.
+
+## Commands
+
+```bash
+node src/cli.ts build <site-folder>     # makes the website in <site-folder>/dist
+node src/cli.ts serve <site-folder>     # shows the last build on http://localhost:4000
+node src/cli.ts deploy <site-folder>    # publishes it on GitHub Pages, after you say yes
+npm run demo -- <site-folder>           # builds, shows, and does both again after every change
 ```
 
 Options: `--config <file>` (default `site.yml`), `--out <folder>` (default `dist`), `--port <number>`.
