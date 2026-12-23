@@ -1,0 +1,52 @@
+# Everything about the site is set in this file. Only title and baseUrl are required.
+
+title: "Example Photos"
+description: "Landscapes that were never there."
+author: "Example Photographer"
+lang: en
+# A made-up address: it tests a site below a path.
+baseUrl: https://example.github.io/portfoliosis-example/
+
+theme:
+  scheme: dark              # dark or light
+  # spacing: airy           # room around the photos: tight (default), airy or single (one per screen)
+  colors:                   # keep the quotes; also: background, text, quiet, line
+    accent: "#e0785a"
+  # font:                   # Google Fonts name, or a .woff2 file in static/
+  #   text: Nunito
+  # logo: logo.svg          # these three are files in static/
+  # css: extra.css
+  favicon: favicon.svg
+
+# nav:                      # default: all sections and pages
+#   - Photos: /portfolio/
+#   - About: /about/
+
+footer: "© {year} Example Photographer · [About](/about/)"
+
+social:                     # any free Font Awesome icon, or an .svg file in static/
+  - icon: fontawesome/brands/instagram
+    link: https://www.instagram.com/
+  - icon: fontawesome/brands/flickr
+    link: https://www.flickr.com/
+
+# analytics:                # only counts visits to the real address, not the preview
+#   provider: simpleanalytics
+#   # provider: google
+#   # property: G-ABC1234567
+
+# head: |                   # your own HTML for every page, such as another analytics script
+#   <meta name="google-site-verification" content="...">
+
+images:
+  widths: [400, 800, 1600, 2400]
+  quality: 80
+
+slideshow:
+  seconds: 5                # time per photo, in the lightbox and the banner on the home page
+  transition: blur         # morph, fade, black, blur or none
+  banner: 5                 # number of newest events in the banner; 0 is no banner
+
+# deploy:                   # for the command "deploy"
+#   repo: git@github.com:user/repo.git
+#   branch: gh-pages

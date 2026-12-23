@@ -1,0 +1,299 @@
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { build, checkSize } from '../src/build.ts';
+import { showDateTime, summary } from '../src/render/format.ts';
+import { photoId } from '../src/scan.ts';
+import { answer } from '../src/serve.ts';
+import { addFiles, files, makeSite, read, remove, SITE } from './helpers.ts';
+
+const EVENT = 'content/portfolio/2019/chocolate-marathon-brussels';
+const OUT = 'portfolio/2019/chocolate-marathon-brussels';
+const EVIL = '<script>alert("x")</script>';
+const [A, B, C] = ['TP.20190315.2210.0001.jpg', 'TP.20190315.2211.0002.jpg', 'z.jpg'].map(photoId);
+
+const CONTENT = {
+  [`${EVENT}/TP.20190315.2210.0001.jpg`]: { tags: { Model: 'X100T', FNumber: 2, ISO: 200, ExposureTime: 0.005, FocalLength: 23, DateTimeOriginal: '2019:03:16 00:38:44', Keywords: ['tango', EVIL] } },
+  [`${EVENT}/TP.20190315.2211.0002.jpg`]: { width: 200, height: 300 },
+  [`${EVENT}/z.jpg`]: {},
+  [`${EVENT}/index.md`]: `---\nsort: name\nlocation: Brussels & more\nphotos:\n  z.jpg: { caption: '${EVIL}' }\n---\nSee [about](/about/) and [me](https://example.com/).\n`,
+  'content/portfolio/2018/other/a.jpg': {},
+  'pages/about.md': '---\ntitle: About me\n---\nHello from [the photos](/portfolio/).',
+  'static/favicon.svg': '<svg xmlns="http://www.w3.org/2000/svg"/>',
+};
+
+/** Checks every internal link and image in the output with the rules of the preview server. */
+async function brokenLinks(dir: string, prefix: string): Promise<string[]> {
+  const root = join(dir, 'dist');
+  const broken: string[] = [];
+  let checked = 0;
+  for (const file of await files(root)) {
+    if (!file.endsWith('.html')) continue;
+    const page = await read(dir, file);
+    const found = [...page.matchAll(/(?:href|src|data-pswp-src)="([^"]+)"/g)].map((match) => match[1]!);
+    for (const set of page.matchAll(/(?:data-pswp-)?srcset="([^"]+)"/g)) found.push(...set[1]!.split(', ').map((part) => part.split(' ')[0]!));
+    for (const url of found.filter((url) => url.startsWith('/'))) {
+      checked++;
+      if ((await answer(root, prefix, url)).status !== 200) broken.push(`${file}: ${url}`);
+    }
+  }
+  expect(checked).toBeGreaterThan(50);
+  return broken;
+}
+
+describe('a complete site', () => {
+  let dir: string;
+  beforeAll(async () => {
+    dir = await makeSite(CONTENT);
+    expect((await build(dir)).warnings).toEqual([]);
+  });
+  afterAll(() => remove(dir));
+
+  test('has every kind of page at its address', async () => {
+    const pages = (await files(join(dir, 'dist'))).filter((file) => !file.includes('/img/') && !file.startsWith('assets/'));
+    const other = photoId('a.jpg');
+    expect(pages).toEqual([
+      '.nojekyll', '.portfoliosis', '404.html', 'CNAME', 'about/index.html', 'favicon.svg', 'feed.xml', 'index.html',
+      'portfolio/2018/index.html', `portfolio/2018/other/${other}.html`, 'portfolio/2018/other/index.html',
+      ...[A, B, C].map((id) => `${OUT}/${id}.html`), `${OUT}/index.html`,
+      'portfolio/2019/index.html', 'portfolio/index.html', 'sitemap.xml',
+    ].sort());
+    expect(await read(dir, 'CNAME')).toBe('photos.example.com\n');
+    expect(await read(dir, 'sitemap.xml')).toContain(`<loc>https://photos.example.com/${OUT}/${A}</loc>`);
+  });
+
+  test('photo pages show the values there are, and no empty fields', async () => {
+    const full = await read(dir, `${OUT}/${A}.html`);
+    for (const value of ['16 March 2019, 00:38', '<dt>Keywords</dt>']) expect(full).toContain(value);
+    // The user does not want camera settings on the page.
+    expect(full).not.toMatch(/X100T|f\/2|1\/200 s|23 mm|Camera|Lens|ISO/);
+    const bare = await read(dir, `${OUT}/${C}.html`);
+    expect(bare).not.toMatch(/<dl>|<dt>|undefined|null|NaN/);
+    expect(await read(dir, `${OUT}/${B}.html`)).toContain('15 March 2019, 22:11');
+  });
+
+  test('photo pages link to the previous and next photo and to the event', async () => {
+    const link = (rel: string, id: string) => `<a rel="${rel}" href="/${OUT}/${id}">`;
+    const [first, middle, last] = await Promise.all([A, B, C].map((id) => read(dir, `${OUT}/${id}.html`)));
+    expect(first).toContain(link('next', B!));
+    expect(first).not.toContain('rel="prev"');
+    expect(middle).toContain(link('prev', A!));
+    expect(middle).toContain(link('next', C!));
+    expect(last).toContain(link('prev', B!));
+    expect(last).not.toContain('rel="next"');
+    for (const page of [first, middle, last]) expect(page).toContain(`class="up" href="/${OUT}/"`);
+  });
+
+  test('metadata cannot add HTML to a page', async () => {
+    for (const file of (await files(join(dir, 'dist'))).filter((name) => name.endsWith('.html'))) {
+      expect(await read(dir, file), file).not.toContain('<script>alert');
+    }
+    expect(await read(dir, `${OUT}/index.html`)).toContain('&lt;script&gt;');
+    expect(await read(dir, `${OUT}/index.html`)).toContain('Brussels &amp; more');
+  });
+
+  test('captions reach the lightbox as text', async () => {
+    const event = await read(dir, `${OUT}/index.html`);
+    expect(event).toContain('data-caption="&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;"');
+    expect(event.match(/data-caption=/g)).toHaveLength(1);
+    expect(event).toContain('data-transition="morph" data-seconds="5"');
+  });
+
+  test('scripts are only on the pages that use them', async () => {
+    const scripts = async (file: string) => [...(await read(dir, file)).matchAll(/<script[^>]* src="\/assets\/([a-z]+)-/g)].map((match) => match[1]);
+    expect(await scripts('index.html')).toEqual(['banner']);
+    expect(await scripts(`${OUT}/index.html`)).toEqual(['gallery']);
+    for (const file of ['about/index.html', `${OUT}/${A}.html`, 'portfolio/index.html']) expect(await scripts(file)).toEqual([]);
+    expect((await files(join(dir, 'dist/assets'))).filter((file) => file.startsWith('photoswipe-5.4.4/'))).toHaveLength(3);
+  });
+
+  test('only pages with a grid let photos fade in, over a placeholder on the frame around them', async () => {
+    const head = async (file: string) => (await read(dir, file)).split('</head>')[0]!;
+    for (const file of ['index.html', 'portfolio/index.html', 'portfolio/2019/index.html', `${OUT}/index.html`]) expect(await head(file), file).toContain('dataset.fade');
+    for (const file of ['about/index.html', '404.html', `${OUT}/${A}.html`]) expect(await head(file), file).not.toContain('dataset.fade');
+    for (const file of ['index.html', 'portfolio/index.html', `${OUT}/index.html`, `${OUT}/${A}.html`]) {
+      const page = await read(dir, file);
+      const photos = page.match(/<img [^>]+>/g)!;
+      expect(page.match(/<span class="frame" style="background-image:url\(data:image\/webp;base64,[^)"]+\)"><img /g), file).toHaveLength(photos.length);
+      for (const tag of photos) expect(tag).not.toContain('style=');
+    }
+  });
+
+  test('all internal links and images exist', async () => {
+    expect(await brokenLinks(dir, '')).toEqual([]);
+  });
+
+  test('images: reserved space, lazy after the first three, only existing sizes', async () => {
+    const tags = (await read(dir, `${OUT}/index.html`)).match(/<img [^>]+>/g)!;
+    expect(tags).toHaveLength(3);
+    for (const tag of tags) expect(tag).toMatch(/width="\d+" height="\d+" alt="[^"]+"/);
+    expect(tags[0]).toMatch(/fetchpriority="high"/);
+    expect(tags[0]).toMatch(/-100\.webp 100w, \S+-200\.webp 200w, \S+-300\.webp 300w"/);
+    expect(tags[1]).toMatch(/-300\.webp 200w"/);
+  });
+});
+
+test('the same site below a base path', async () => {
+  const dir = await makeSite({ ...CONTENT, 'site.yml': SITE.replace('photos.example.com/', 'user.github.io/repo') + 'theme: { scheme: light }\n' });
+  try {
+    await build(dir);
+    expect(await brokenLinks(dir, '/repo')).toEqual([]);
+    const event = await read(dir, `${OUT}/index.html`);
+    expect(event).toContain(`<link rel="canonical" href="https://user.github.io/repo/${OUT}/">`);
+    expect(event).toContain('<a href="/repo/about/">about</a>');
+    expect(event).toContain('data-scheme="light"');
+    expect(await files(join(dir, 'dist'))).not.toContain('CNAME');
+  } finally {
+    await remove(dir);
+  }
+});
+
+test.each([['', 5], ['slideshow: { banner: 2 }', 2], ['slideshow: { banner: 1 }', 1], ['slideshow: { banner: 0 }', 0]])('banner of the newest events: %s', async (setting, expected) => {
+  const dir = await makeSite({
+    'site.yml': SITE + setting,
+    ...Object.fromEntries(Array.from({ length: 7 }, (_, i) => [`content/portfolio/2019/e${i}/IMG_2019010${i + 1}_120000.jpg`, {}])),
+  });
+  try {
+    await build(dir);
+    const home = await read(dir, 'index.html');
+    const banner = /<section class="banner"[\s\S]*?<\/section>/.exec(home)?.[0] ?? '';
+    expect([...banner.matchAll(/<h2>(.*?)<\/h2>/g)].map((match) => match[1])).toEqual(['E6', 'E5', 'E4', 'E3', 'E2'].slice(0, expected));
+    expect(home.match(/fetchpriority="high"/g)).toHaveLength(1);
+    expect(home.match(/<img (?![^>]*loading="lazy")/g)).toHaveLength(expected ? 1 : 3);
+    expect(banner.includes('<button')).toBe(expected > 1);
+    expect(home.includes('<script type="module"')).toBe(expected > 1);
+    expect(home.match(/<h2>/g)).toHaveLength(7 + expected);
+  } finally {
+    await remove(dir);
+  }
+});
+
+describe('featured photos', () => {
+  const OLD = 'content/portfolio/2018/other';
+  const photos = {
+    [`${EVENT}/IMG_20190315_100000.jpg`]: {}, [`${EVENT}/IMG_20190317_100000.jpg`]: {}, [`${EVENT}/plain.jpg`]: {}, [`${EVENT}/undated.jpg`]: {},
+    [`${OLD}/IMG_20180101_100000.jpg`]: {}, [`${OLD}/IMG_20180102_100000.jpg`]: {},
+  };
+  const marked = {
+    [`${EVENT}/index.md`]: '---\nphotos:\n  IMG_20190315_100000.jpg: { featured: true, title: First, caption: Hello }\n  IMG_20190317_100000.jpg: { featured: true }\n  undated.jpg: { featured: true }\n---\n',
+    [`${OLD}/index.md`]: '---\nphotos:\n  IMG_20180102_100000.jpg: { featured: true }\n---\n',
+  };
+  const address = (event: string, file: string) => `/${event.replace('content/', '')}/${photoId(file)}`;
+  const inOrder = [address(EVENT, 'IMG_20190317_100000.jpg'), address(EVENT, 'IMG_20190315_100000.jpg'), address(OLD, 'IMG_20180102_100000.jpg'), address(EVENT, 'undated.jpg')];
+  const dirs: string[] = [];
+  const built = async (files: Parameters<typeof makeSite>[0]) => {
+    const dir = await makeSite(files);
+    dirs.push(dir);
+    expect((await build(dir)).warnings).toEqual([]);
+    return dir;
+  };
+  afterAll(() => Promise.all(dirs.map(remove)));
+
+  test('are the home page: one grid for the lightbox, newest first, instead of the events', async () => {
+    const dir = await built({ ...photos, ...marked });
+    const home = await read(dir, 'index.html');
+    expect(home.match(/data-gallery/g)).toHaveLength(1);
+    expect(home).not.toContain('class="rows covers"');
+    const grid = /<ul class="rows" data-gallery[\s\S]*?<\/ul>/.exec(home)![0];
+    expect([...grid.matchAll(/<a href="([^"]+)"/g)].map((match) => match[1])).toEqual(inOrder);
+    expect(grid).toContain('data-title="First" data-caption="Hello"');
+    expect([...home.matchAll(/<script[^>]* src="\/assets\/([a-z]+)-/g)].map((match) => match[1])).toEqual(['banner', 'gallery']);
+    expect(home).toMatch(/<link rel="stylesheet" href="\/assets\/photoswipe-[\d.]+\/photoswipe\.css">/);
+    // The first photo of the banner is the only one that loads early.
+    expect(grid).not.toContain('fetchpriority');
+    expect(grid.match(/loading="lazy"/g)).toHaveLength(4);
+    expect(await brokenLinks(dir, '')).toEqual([]);
+  });
+
+  test('without a banner the first photos of the grid load early', async () => {
+    const dir = await built({ ...photos, ...marked, 'site.yml': `${SITE}slideshow: { banner: 0 }\n` });
+    const home = await read(dir, 'index.html');
+    expect(home.match(/<img [^>]+>/g)![0]).toContain('fetchpriority="high"');
+    expect(home.match(/loading="lazy"/g)).toHaveLength(1);
+    expect([...home.matchAll(/<script[^>]* src="\/assets\/([a-z]+)-/g)].map((match) => match[1])).toEqual(['gallery']);
+  });
+
+  test('change nothing but the home page', async () => {
+    const titles = { [`${EVENT}/index.md`]: '---\nphotos:\n  IMG_20190315_100000.jpg: { title: First, caption: Hello }\n---\n' };
+    const [withFlags, without] = [await built({ ...photos, ...marked }), await built({ ...photos, ...titles })];
+    const pages = (await files(join(without, 'dist'))).filter((file) => /\.(html|xml)$/.test(file));
+    expect(pages.length).toBeGreaterThan(10);
+    expect((await files(join(withFlags, 'dist'))).filter((file) => !file.startsWith('assets/'))).toEqual((await files(join(without, 'dist'))).filter((file) => !file.startsWith('assets/')));
+    for (const file of pages.filter((name) => name !== 'index.html')) expect(await read(withFlags, file), file).toBe(await read(without, file));
+    expect(await read(without, 'index.html')).toContain('class="rows covers"');
+    expect(await read(without, 'index.html')).not.toContain('data-gallery');
+  });
+});
+
+test('output of removed content disappears, and nothing else is touched', async () => {
+  const dir = await makeSite({ [`${EVENT}/a.jpg`]: {}, 'content/portfolio/2018/other/a.jpg': {} });
+  try {
+    await build(dir);
+    await remove(join(dir, 'content/portfolio/2018'));
+    await build(dir);
+    expect((await files(join(dir, 'dist'))).filter((file) => file.includes('2018'))).toEqual([]);
+
+    await mkdir(join(dir, 'mine'));
+    await writeFile(join(dir, 'mine/thesis.txt'), 'precious');
+    await expect(build(dir, { out: 'mine' })).rejects.toThrow(/not made by portfoliosis/);
+    for (const out of ['.', '..', '../x', 'content', 'content/x', '/tmp/x']) await expect(build(dir, { out }), out).rejects.toThrow(/must be a separate folder/);
+    expect(await files(join(dir, 'mine'))).toEqual(['thesis.txt']);
+
+    await addFiles(dir, { 'static/index.html': 'mine' });
+    await expect(build(dir)).rejects.toThrow(/would replace a generated file/);
+  } finally {
+    await remove(dir);
+  }
+});
+
+test.each([
+  ['title: x', /"baseUrl" is required/],
+  ['baseUrl: https://a.b/', /"title" is required/],
+  ['title: x\nbaseUrl: https://a.b/\nimages: { widths: [5000] }', /"images\.widths"/],
+])('a mistake in site.yml is explained: %s', async (config, message) => {
+  const dir = await makeSite({ 'site.yml': config, [`${EVENT}/a.jpg`]: {} });
+  try {
+    await expect(build(dir)).rejects.toThrow(message);
+  } finally {
+    await remove(dir);
+  }
+});
+
+test('size limits of GitHub Pages', () => {
+  const MB = 1024 * 1024;
+  const warnings: string[] = [];
+  checkSize(700 * MB, warnings);
+  expect(warnings).toEqual([]);
+  checkSize(900 * MB, warnings);
+  expect(warnings).toHaveLength(1);
+  expect(() => checkSize(1100 * MB, [])).toThrow(/1024 MB/);
+});
+
+test('the preview server follows the rules of GitHub Pages', async () => {
+  const dir = await makeSite({ [`${EVENT}/a.jpg`]: {}, 'pages/about.md': 'x' });
+  try {
+    await build(dir);
+    const root = join(dir, 'dist');
+    const id = photoId('a.jpg');
+    const status = async (path: string, prefix = '') => (await answer(root, prefix, path)).status;
+    expect(await status(`/${OUT}/${id}`)).toBe(200);
+    expect(await status(`/${OUT}/${id}.html`)).toBe(200);
+    expect(await status(`/${OUT}/${id}/`)).toBe(404);
+    expect(await answer(root, '', '/about')).toEqual({ status: 301, location: '/about/' });
+    expect(await status('/about/')).toBe(200);
+    expect(await status('/nothing')).toBe(404);
+    expect(await status('/%2e%2e/site.yml')).toBe(404);
+    expect(await status('/%')).toBe(404);
+    expect(await status('/about/', '/repo')).toBe(404);
+    expect(await status('/repo/about/', '/repo')).toBe(200);
+  } finally {
+    await remove(dir);
+  }
+});
+
+test('text helpers', () => {
+  expect(showDateTime('2017-05-01T00:38:44', 'en')).toBe('1 May 2017, 00:38');
+  expect(showDateTime('2017-05-01', 'nl')).toBe('1 mei 2017');
+  expect(summary('# Hi\n\nSee [this](/x) **now**.')).toBe('Hi See this now.');
+  expect(summary('word '.repeat(60)).length).toBeLessThanOrEqual(161);
+});

@@ -1,0 +1,53 @@
+import { Marked } from 'marked';
+import type { Event, LocalDate, Photo, Shown, Site } from '../types.ts';
+import type { Urls } from '../urls.ts';
+import { raw, type Html } from './html.ts';
+
+/** `2017-05-01T00:38:44` → `1 May 2017`, the same on every computer whatever its time zone. */
+export function showDate(date: LocalDate, lang: string): string {
+  const [year, month, day] = date.slice(0, 10).split('-').map(Number) as [number, number, number];
+  return new Intl.DateTimeFormat(lang === 'en' ? 'en-GB' : lang, { dateStyle: 'long', timeZone: 'UTC' }).format(Date.UTC(year, month - 1, day));
+}
+
+export const showDateTime = (date: LocalDate, lang: string): string =>
+  showDate(date, lang) + (date.length > 10 ? `, ${date.slice(11, 16)}` : '');
+
+export const eventDate = (event: Event, lang: string): string => (event.exactDate ? showDate(event.date, lang) : event.year);
+
+/** Renders the user's Markdown; links such as /about/ get the base path of the site. */
+export function markdown(text: string, urls: Urls, { inline = false } = {}): Html {
+  const marked = new Marked({
+    async: false,
+    walkTokens(token) {
+      if ((token.type === 'link' || token.type === 'image') && /^\/(?!\/)/.test(token.href)) token.href = urls.path(token.href);
+    },
+  });
+  return raw((inline ? marked.parseInline(text) : marked.parse(text)) as string);
+}
+
+export function summary(text: string, max = 160): string {
+  const plain = text
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/<[^>]*>/g, '')
+    .replace(/^\s*(#{1,6}|>|[-*+]|\d+\.)\s+/gm, '')
+    .replace(/[*_`]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return plain.length <= max ? plain : `${plain.slice(0, max).replace(/\s+\S*$/, '')}…`;
+}
+
+export const newestFirst = (site: Site): Event[] =>
+  site.sections
+    .flatMap((section) => section.years.flatMap((year) => year.events))
+    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+
+/** The photos chosen for the home page, newest first; those without a date go last. */
+export function featuredPhotos(site: Site): Shown[] {
+  const key = ({ photo }: Shown) => photo.meta.date ?? '';
+  return newestFirst(site)
+    .flatMap((event) => event.photos.filter((photo) => photo.featured).map((photo) => ({ event, photo })))
+    .sort((a, b) => (key(a) < key(b) ? 1 : key(a) > key(b) ? -1 : 0));
+}
+
+export const altText = (event: Event, photo: Photo): string => photo.alt ?? photo.meta.caption ?? photo.meta.title ?? event.title;

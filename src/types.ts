@@ -1,0 +1,100 @@
+/** A problem in the user's site folder; shown without a stack trace. */
+export class SiteError extends Error {}
+
+export type Scheme = 'dark' | 'light';
+export type Link = { title: string; url: string };
+export type SocialLink = { name: string; link: string; icon?: string };
+export type ColourName = 'accent' | 'background' | 'text' | 'quiet' | 'line';
+export type Analytics = { provider: 'simpleanalytics' } | { provider: 'google'; property: string };
+
+export const SPACINGS = ['tight', 'airy', 'single'] as const;
+
+/** Paths such as `/logo.svg` point into the static folder of the site. */
+export type Theme = {
+  scheme: Scheme;
+  /** Room around the photos in a grid; `single` also shows them one per screen. */
+  spacing: (typeof SPACINGS)[number];
+  colors: Partial<Record<ColourName, string>>;
+  /** A Google Fonts family, a font file in static/, or nothing for the fonts of the visitor's device. */
+  font: { text?: string; heading?: string };
+  logo?: string;
+  favicon?: string;
+  css?: string;
+};
+
+export const TRANSITIONS = ['morph', 'fade', 'black', 'blur', 'none'] as const;
+/** `banner` is the number of events on the home page; 0 is no banner. */
+export type Slideshow = { seconds: number; transition: (typeof TRANSITIONS)[number]; banner: number };
+export type Deploy = { repo: string; branch: string };
+
+export type Config = {
+  title: string;
+  description: string;
+  author: string;
+  lang: string;
+  baseUrl: string;
+  theme: Theme;
+  nav?: Link[];
+  /** Markdown. */
+  footer: string;
+  social: SocialLink[];
+  analytics?: Analytics;
+  /** The user's own HTML for the head of every page. */
+  head: string;
+  images: { widths: number[]; quality: number };
+  slideshow: Slideshow;
+  deploy?: Deploy;
+};
+
+/** Local date-time text, `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM[:SS]`. Never converted between time zones. */
+export type LocalDate = string;
+
+export type PhotoMeta = {
+  date?: LocalDate;
+  title?: string;
+  caption?: string;
+  keywords: string[];
+  camera?: string;
+  lens?: string;
+  focalLength?: string;
+  aperture?: string;
+  shutter?: string;
+  iso?: string;
+};
+
+export type Variant = { width: number; height: number; longEdge: number; file: string };
+export type ImageSet = { variants: Variant[]; preview: Variant; placeholder: string };
+
+export type Photo = {
+  id: string;
+  file: string;
+  source: string;
+  meta: PhotoMeta;
+  alt?: string;
+  /** Chosen for the home page, with `featured: true` in index.md. */
+  featured?: true;
+  images?: ImageSet;
+};
+
+export type Event = {
+  slug: string;
+  year: string;
+  section: string;
+  title: string;
+  date: LocalDate;
+  /** False when only the year folder is known. */
+  exactDate: boolean;
+  location?: string;
+  description?: string;
+  body: string;
+  photos: Photo[];
+  cover: Photo;
+};
+
+/** A photo away from the page of its event, where its addresses still need that event. */
+export type Shown = { event: Event; photo: Photo };
+
+export type Year = { year: string; events: Event[] };
+export type Section = { slug: string; title: string; years: Year[] };
+export type Page = { slug: string; title: string; description?: string; order: number; body: string };
+export type Site = { config: Config; sections: Section[]; pages: Page[]; warnings: string[] };
