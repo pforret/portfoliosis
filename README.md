@@ -79,7 +79,10 @@ series first, and never changes or removes anything. It is advice: it does not k
 that you want to keep, and blur that it misses, such as moving hands in a sharp photo. Grain does not count as sharpness. Set
 `check: false` in `index.md` for a photo or a series that you want to keep, and it is not named again.
 
-Options: `--config <file>` (default `site.yml`), `--out <folder>` (default `public`), `--port <number>` (default 4000, or
+`npx portfoliosis check --html` shows them on a page instead of in a list, grouped by reason, the clearest cases first. It prints
+the address to open in your browser. The page is in `.cache/`, is never published, and is replaced the next time.
+
+Other options: `--config <file>` (default `site.yml`), `--out <folder>` (default `public`), `--port <number>` (default 4000, or
 the next free one).
 
 ## Publish

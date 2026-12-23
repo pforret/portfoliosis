@@ -7,6 +7,7 @@ import sharp, { type Sharp } from 'sharp';
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import { build } from '../src/build.ts';
 import { checkPhotos, measure, reasons } from '../src/check.ts';
+import { writeReport } from '../src/report.ts';
 import { addFiles, files, makeSite, remove } from './helpers.ts';
 
 /** A drawn picture with sharp edges in every direction. */
@@ -99,7 +100,7 @@ describe('a site', () => {
 
   test('lists the blurriest photos of each series first, then the others, also of drafts', async () => {
     const { results, checked, warnings } = await checkPhotos(dir);
-    expect(results).toEqual([
+    expect(results.map(({ file, reasons }) => ({ file, reasons }))).toEqual([
       { file: `${X}/c.jpg`, reasons: ['too blurry'] }, { file: `${X}/b.jpg`, reasons: ['too blurry'] }, { file: `${X}/a.jpg`, reasons: ['too flat'] },
       { file: `${Y}/e.jpg`, reasons: ['too blurry'] },
     ]);
@@ -160,6 +161,38 @@ describe('a site', () => {
     const { '.cache/check.json': own, ...after } = await state();
     expect(own).toBeDefined();
     expect(after).toEqual(before);
+  });
+
+  test('--html makes a page in .cache/, grouped by reason, the clearest cases first', async () => {
+    await put(`${Y}/e.jpg`, 'softer');
+    await addFiles(dir, { [`${X}/e #1 "x".jpg`]: {} });
+    await put(`${X}/e #1 "x".jpg`, 'white');
+    const { stdout } = await promisify(execFile)(process.execPath, [join(import.meta.dirname, '../src/cli.ts'), 'check', dir, '--html']);
+    const lines = stdout.trimEnd().split('\n');
+    expect(lines).toEqual([expect.stringMatching(/^5 of 6 photos/), expect.stringMatching(/^file:.*\/\.cache\/check\.html$/)]);
+    const page = await readFile(new URL(lines[1]!), 'utf8');
+    expect([...page.matchAll(/<h2>([^<]+)/g)].map((match) => match[1])).toEqual(["Maybe remove, because it's too blurry (3)", "Maybe remove, because it's too flat (1)", "Maybe remove, because it's overexposed (1)"]);
+    const links = [...page.matchAll(/<a href="([^"]+)" target="_blank"><img src="data:image\/webp;base64,[\w+/=]+"/g)].map((match) => match[1]!);
+    expect(links.slice(0, 3).at(-1)).toBe(`../${X}/b.jpg`);
+    expect(links.slice(3)).toEqual([`../${X}/a.jpg`, `../${X}/e%20%231%20%22x%22.jpg`]);
+    for (const link of links) expect((await readFile(new URL(link, lines[1]))).length).toBeGreaterThan(0);
+    expect(page).toContain('e #1 &quot;x&quot;.jpg');
+    // Nothing of it gets into the website.
+    await build(dir);
+    expect((await files(join(dir, 'public'))).filter((file) => file.includes('check'))).toEqual([]);
+  });
+
+  test('a photo with two reasons is in both groups, and without photos the page says so', async () => {
+    const values = { sharpness: 1, range: 200, light: 255, white: 0.2 };
+    const page = async (results: Parameters<typeof writeReport>[2]) => readFile(await writeReport(dir, 'x', results), 'utf8');
+    const both = await page([{ file: `${X}/b.jpg`, reasons: ['too blurry', 'overexposed'], values }]);
+    expect(both).toMatch(/too blurry \(1\)[\s\S]*also overexposed[\s\S]*overexposed \(1\)[\s\S]*also too blurry/);
+    expect(await page([])).toContain('Nothing to remove.');
+  });
+
+  test('--html with another command stops before anything is done', async () => {
+    await expect(promisify(execFile)(process.execPath, [join(import.meta.dirname, '../src/cli.ts'), 'build', dir, '--html'])).rejects.toMatchObject({ code: 1, stderr: expect.stringContaining('--html is only for check') });
+    expect(await files(dir)).not.toContain('public/index.html');
   });
 
   test('the command prints one line for each photo, and the totals', async () => {

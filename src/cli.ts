@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { relative, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
+import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { build, type BuildResult } from './build.ts';
 import { checkPhotos } from './check.ts';
@@ -9,6 +10,7 @@ import { askAnswers, createSite } from './init.ts';
 import { preview } from './preview.ts';
 import { showProgress } from './progress.ts';
 import { describePlan, findTarget, push } from './push.ts';
+import { writeReport } from './report.ts';
 import { SiteError } from './types.ts';
 
 const HELP = `Usage: portfoliosis <command> [folder] [options]
@@ -29,6 +31,7 @@ Options
   --config <file>   settings file in the site folder (default: site.yml)
   --out <folder>    output folder in the site folder (default: public)
   --port <number>   port for serve (default: 4000, or the next free one)
+  --html            for check: show the photos on a page, grouped by reason, instead of a list
 `;
 
 const COMMANDS = ['init', 'index', 'check', 'serve', 'build', 'push', 'deploy'];
@@ -90,15 +93,16 @@ async function runIndex(siteDir: string, folder: string): Promise<void> {
   }
 }
 
-async function runCheck(siteDir: string, folder: string): Promise<void> {
+async function runCheck(siteDir: string, folder: string, page: boolean): Promise<void> {
   // The list itself can be piped to a file or another command.
   const { show, finish } = showProgress(process.stderr);
   const { results, checked, warnings } = await checkPhotos(siteDir, folder, show).finally(() => finish(true));
   warn(warnings);
-  for (const { file, reasons } of results) console.log(`${file}: maybe remove this photo, because it's ${reasons.join(' and ')}`);
+  if (!page) for (const { file, reasons } of results) console.log(`${file}: maybe remove this photo, because it's ${reasons.join(' and ')}`);
   console.log(results.length
     ? `${results.length} of ${count(checked, 'photo')} may be better removed. To keep one, and not see it here again, set "check: false" for it in index.md.`
     : `${count(checked, 'photo')} checked, nothing to remove`);
+  if (page) console.log(pathToFileURL(await writeReport(siteDir, `${results.length} of ${count(checked, 'photo')} may be better removed`, results)).href);
 }
 
 async function runServe(siteDir: string, configFile: string, port?: number): Promise<void> {
@@ -151,12 +155,14 @@ async function main(): Promise<void> {
       config: { type: 'string', default: 'site.yml' },
       out: { type: 'string', default: 'public' },
       port: { type: 'string' },
+      html: { type: 'boolean', default: false },
       help: { type: 'boolean', short: 'h', default: false },
     },
   });
   const [command, folder] = positionals;
   if (values.help) return console.log(HELP);
   if (!command || positionals.length > 2 || !COMMANDS.includes(command)) throw new SiteError(HELP);
+  if (values.html && command !== 'check') throw new SiteError('--html is only for check');
   if (command === 'init') return runInit(folder);
 
   const port = values.port === undefined ? undefined : Number(values.port);
@@ -164,7 +170,7 @@ async function main(): Promise<void> {
   const siteDir = await findSite(folder ?? '.', values.config);
   const options: Options = { configFile: values.config, out: values.out };
   if (command === 'index') return runIndex(siteDir, resolve(folder ?? '.'));
-  if (command === 'check') return runCheck(siteDir, resolve(folder ?? '.'));
+  if (command === 'check') return runCheck(siteDir, resolve(folder ?? '.'), values.html);
   if (command === 'serve') return runServe(siteDir, values.config, port);
   if (command === 'build') return runBuild(siteDir, options);
   return runPush(siteDir, options, command === 'deploy');

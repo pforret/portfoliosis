@@ -34,7 +34,7 @@ const WINDOW = 16;
 /** `sharpness` is how steep the clearest edges are; `light` is the lightest 1%. */
 export type Measured = { sharpness: number; range: number; light: number; white: number };
 type Cached = Measured & { size: number; changed: number };
-export type Checked = { file: string; reasons: string[] };
+export type Checked = { file: string; reasons: string[]; values: Measured };
 
 /**
  * Measures the photos in or below `folder`, also those of drafts, and gives the ones that may be better removed.
@@ -88,11 +88,12 @@ export async function checkPhotos(siteDir: string, folder = siteDir, progress?: 
     chosen
       .map((file) => ({ file, values: cache.get(file) }))
       .filter((photo): photo is { file: string; values: Cached } => photo.values !== undefined)
-      .map(({ file, values }) => ({ file, reasons: reasons(values), blur: isBlurry(values) ? values.sharpness : Infinity }))
+      .map(({ file, values: { sharpness, range, light, white } }) => ({ file, values: { sharpness, range, light, white } }))
+      .map(({ file, values }) => ({ file, reasons: reasons(values), values, blur: isBlurry(values) ? values.sharpness : Infinity }))
       .filter((photo) => photo.reasons.length)
       // Blurriest first, then the others in their own order.
       .sort((a, b) => (a.blur === b.blur ? 0 : a.blur - b.blur))
-      .map(({ file, reasons }) => ({ file, reasons })),
+      .map(({ file, reasons, values }) => ({ file, reasons, values })),
   );
   return { results, checked: files.filter((file) => cache.has(file)).length, measured, warnings };
 }
@@ -119,15 +120,16 @@ const isFlat = (values: Measured) => !isDark(values) && values.range < LIMITS.ra
 /** Edges of a dark or flat photo are always weak, so there they say nothing about blur. */
 const isBlurry = (values: Measured) => !isDark(values) && !isFlat(values) && values.sharpness < LIMITS.sharpness;
 
-/** Why a photo may be better removed, to follow "because it's"; empty when it is fine. */
-export function reasons(values: Measured): string[] {
-  return [
-    ...(isBlurry(values) ? ['too blurry'] : []),
-    ...(isFlat(values) ? ['too flat'] : []),
-    ...(isDark(values) ? ['too dark'] : []),
-    ...(values.white > LIMITS.white ? ['overexposed'] : []),
-  ];
-}
+/** Names follow "because it's"; `worst` is lowest for the clearest case. */
+export const REASONS: { name: string; applies: (values: Measured) => boolean; worst: (values: Measured) => number }[] = [
+  { name: 'too blurry', applies: isBlurry, worst: ({ sharpness }) => sharpness },
+  { name: 'too flat', applies: isFlat, worst: ({ range }) => range },
+  { name: 'too dark', applies: isDark, worst: ({ light }) => light },
+  { name: 'overexposed', applies: ({ white }) => white > LIMITS.white, worst: ({ white }) => -white },
+];
+
+/** Why a photo may be better removed; empty when it is fine. */
+export const reasons = (values: Measured): string[] => REASONS.filter(({ applies }) => applies(values)).map(({ name }) => name);
 
 /** Values by the path of the photo in the site, not reasons, so that other limits need no new measuring. */
 async function readCache(cacheDir: string): Promise<Map<string, Cached>> {
