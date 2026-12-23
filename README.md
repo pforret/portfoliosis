@@ -58,6 +58,8 @@ a new middle number (0.3 → 0.4) can need changes to your site; `npm update` do
 
 ## Commands
 
+`npm` installs and updates Portfoliosis; `npx portfoliosis …` runs the version installed in this site.
+
 ```bash
 npx portfoliosis init      # makes a new site, by asking questions
 npx portfoliosis index     # makes or completes the index.md of every series
