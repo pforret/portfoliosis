@@ -1,9 +1,10 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { build } from '../src/build.ts';
 import { googleFont } from '../src/fonts.ts';
 import { contrast } from '../src/theme.ts';
+import { fakeGoogle, offline } from './google.ts';
 import { files, makeSite, read, remove, SITE } from './helpers.ts';
 
 const PHOTO = { 'content/portfolio/2019/gent/a.jpg': {} };
@@ -15,26 +16,9 @@ const site = async (config: string, extra: Record<string, string> = {}) => {
 };
 const css = async (dir: string) => read(dir, (await files(join(dir, 'public'))).find((file) => /^assets\/style-.*\.css$/.test(file))!);
 afterEach(async () => {
+  vi.restoreAllMocks();
   await Promise.all(dirs.splice(0).map(remove));
 });
-
-/** Answers like Google Fonts; both weights share one file, as with variable fonts. */
-function fakeGoogle(calls: string[] = []): typeof fetch {
-  const face = (subset: string, weight: number) => `/* ${subset} */
-@font-face {
-  font-family: 'Nunito';
-  font-weight: ${weight};
-  src: url(https://fonts.gstatic.com/s/nunito/${subset}.woff2) format('woff2');
-  unicode-range: U+${subset === 'latin' ? '0000-00FF' : '0100-02BA'};
-}
-`;
-  return (async (input: string) => {
-    calls.push(String(input));
-    if (String(input).includes('No+Such')) return new Response('', { status: 400 });
-    if (String(input).includes('googleapis')) return new Response([400, 700].flatMap((weight) => [face('latin-ext', weight), face('latin', weight)]).join(''));
-    return new Response(`font ${input}`);
-  }) as unknown as typeof fetch;
-}
 
 describe('one site.yml sets everything', () => {
   test('colours, logo, favicon, own CSS, menu, footer, social icons and head', async () => {
@@ -80,7 +64,6 @@ head: |
     const page = await read(dir, 'index.html');
     expect(page).toContain('<p>© Test</p>');
     expect(page).not.toMatch(/<script[^>]* src=|undefined|class="social"/);
-    expect(await css(dir)).not.toContain(':root:root');
   });
 
   test('analytics only count visits to the real address', async () => {
@@ -100,6 +83,8 @@ head: |
     ['theme: { colors: { accent: "red;x" } }', /"theme\.colors\.accent" must be a colour/],
     ['theme:\n  colors:\n    accent: #e0785a', /put the colour in quotes/],
     ['theme: { font: { text: "Nunito\'; x" } }', /"theme\.font\.text"/],
+    ['theme: { font: Nunito }', /"theme\.font" must be system, .* "text: Nunito"/],
+    ['theme: { font: [Nunito] }', /"font" must be a list of/],
     ['theme: { logo: gone.svg }', /theme\.logo: there is no file content\/static\/gone\.svg/],
     ['theme: { font: { text: gone.woff2 } }', /theme\.font\.text: there is no file/],
     ['social: [{ icon: instagram, link: "javascript:x" }]', /must start with/],
@@ -153,6 +138,65 @@ describe('spacing', () => {
 });
 
 describe('fonts', () => {
+  const FONTS = /--(font-[a-z]+): ([^;]+);/g;
+  /** The variables in the block that prepareTheme() adds, and the names of the published files. */
+  const built = async (config: string) => {
+    const dir = await site(config);
+    expect((await build(dir)).warnings).toEqual([]);
+    const own = (await css(dir)).split(':root:root')[1] ?? '';
+    const families = (await files(join(dir, 'public'))).filter((file) => file.endsWith('.woff2')).map((file) => /fonts\/(.+)-\d/.exec(file)![1]!);
+    return { page: await read(dir, 'index.html'), css: await css(dir), variables: Object.fromEntries([...own.matchAll(FONTS)].map(([, name, value]) => [name, value])), families: [...new Set(families)] };
+  };
+  const GARAMOND = "'EB Garamond', 'EB Garamond stand-in', Georgia, serif";
+
+  test('the default pair is published by the site itself, and labels are in the heading font', async () => {
+    const { page, css, variables, families } = await built('');
+    // Scaled to the width of the real font, so that nothing moves when it arrives.
+    expect(css.match(/'Jost stand-in'; src: local\('Arial'\).*size-adjust: 93%/g)).toHaveLength(1);
+    expect(variables).toEqual({ 'font-text': GARAMOND, 'font-heading': "'Jost', 'Jost stand-in', system-ui, sans-serif", 'font-label': 'var(--font-heading)' });
+    expect(families).toEqual(['eb-garamond', 'jost']);
+    expect(page.match(/<link rel="preload"[^>]+>/g)).toEqual(['eb-garamond', 'jost'].map((name) => `<link rel="preload" href="/assets/fonts/${name}-2.woff2" as="font" type="font/woff2" crossorigin>`));
+  });
+
+  test('system is the fonts of the device, without a download', async () => {
+    const get = vi.spyOn(globalThis, 'fetch');
+    const { page, css, families } = await built('theme: { font: system }\n');
+    expect(get).not.toHaveBeenCalled();
+    expect(families).toEqual([]);
+    expect(page).not.toContain('rel="preload"');
+    expect(css).not.toMatch(/:root:root|@font-face/);
+  });
+
+  test.each([
+    ['text: Nunito', { 'font-text': "'Nunito', system-ui, sans-serif" }],
+    ['heading: Nunito', { 'font-text': GARAMOND, 'font-heading': "'Nunito', system-ui, sans-serif" }],
+    ['text: Nunito, heading: Abril Fatface', { 'font-text': "'Nunito', system-ui, sans-serif", 'font-heading': "'Abril Fatface', system-ui, sans-serif" }],
+  ])('own fonts, with labels in the text font: %s', async (font, variables) => {
+    expect((await built(`theme: { font: { ${font} } }\n`)).variables).toEqual(variables);
+  });
+
+  test('without internet the default fonts stop the build, and the message has both solutions', async () => {
+    const dir = await site('');
+    vi.spyOn(globalThis, 'fetch').mockImplementation(offline);
+    await expect(build(dir)).rejects.toThrow(/"EB Garamond"[\s\S]*needs internet access once[\s\S]*font: system/);
+    expect(await files(dir)).not.toContainEqual(expect.stringMatching(/fonts|public/));
+    await writeFile(join(dir, 'site.yml'), `${SITE}theme: { font: { text: Nunito } }\n`);
+    await expect(build(dir)).rejects.toThrow(/"Nunito".*in \.cache\/\.$/);
+  });
+
+  test('an answer without files is asked once more, a wrong name is not', async () => {
+    const dir = await site('');
+    const calls: string[] = [];
+    const google = fakeGoogle(calls);
+    const late = (async (input: string) => (calls.length ? google(input) : (calls.push(input), new Response('/* nothing */')))) as unknown as typeof fetch;
+    expect((await googleFont('Nunito', join(dir, '.cache'), late)).faces).toHaveLength(4);
+    expect(calls).toHaveLength(4);
+    calls.length = 0;
+    await expect(googleFont('No Such Font', join(dir, '.cache'), google)).rejects.toThrow('no font');
+    expect(calls).toHaveLength(1);
+    await expect(googleFont('Lora', join(dir, '.cache'), (async () => new Response('')) as unknown as typeof fetch)).rejects.toThrow('no usable files');
+  });
+
   test('a Google font is downloaded once and published by the site itself', async () => {
     const dir = await site('theme: { font: { text: Nunito } }\n');
     const calls: string[] = [];
@@ -181,7 +225,6 @@ describe('fonts', () => {
   test('a wrong name and no internet are explained, and leave nothing in the cache', async () => {
     const dir = await site('');
     await expect(googleFont('No Such Font', join(dir, '.cache'), fakeGoogle())).rejects.toThrow(/no font "No Such Font"/);
-    const offline = (async () => { throw new TypeError('fetch failed'); }) as unknown as typeof fetch;
     await expect(googleFont('Nunito', join(dir, '.cache'), offline)).rejects.toThrow(/needs internet access once/);
     expect(await files(dir)).not.toContainEqual(expect.stringContaining('.cache'));
   });

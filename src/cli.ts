@@ -6,6 +6,7 @@ import { build, type BuildResult } from './build.ts';
 import { findSite, indexSeries } from './index.ts';
 import { askAnswers, createSite } from './init.ts';
 import { preview } from './preview.ts';
+import { showProgress } from './progress.ts';
 import { describePlan, findTarget, push } from './push.ts';
 import { SiteError } from './types.ts';
 
@@ -88,11 +89,17 @@ async function runIndex(siteDir: string, folder: string): Promise<void> {
 }
 
 async function runServe(siteDir: string, configFile: string, port?: number): Promise<void> {
+  const { show, finish } = showProgress();
   await preview(siteDir, {
     configFile,
     ...(port && { port }),
-    built: report,
+    progress: show,
+    built: (result) => {
+      finish(true);
+      report(result);
+    },
     failed: (error) => {
+      finish(false);
       showError(error as Error);
       console.error('Waiting for the next change.');
     },

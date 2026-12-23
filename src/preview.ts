@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { join, sep } from 'node:path';
 import { ASSETS, build, PREVIEW, type BuildResult } from './build.ts';
 import { loadConfig } from './config.ts';
+import type { Progress } from './progress.ts';
 import { reload, serve } from './serve.ts';
 import { SiteError } from './types.ts';
 import { makeUrls } from './urls.ts';
@@ -15,6 +16,7 @@ export type PreviewOptions = {
   configFile?: string;
   /** Without a port: 4000, or the next one that is free. */
   port?: number;
+  progress?: (progress: Progress) => void;
   built?: (result: BuildResult) => void;
   failed?: (error: unknown) => void;
   ready?: (address: string) => void;
@@ -25,7 +27,7 @@ export type Preview = { address: string; close: () => void };
  * Builds the site in .cache/, shows it, and does that again after every change. After a mistake the last good
  * version stays on the screen. Never touches public/.
  */
-export async function preview(siteDir: string, { configFile = 'site.yml', port, built, failed, ready }: PreviewOptions = {}): Promise<Preview> {
+export async function preview(siteDir: string, { configFile = 'site.yml', port, progress, built, failed, ready }: PreviewOptions = {}): Promise<Preview> {
   let prefix = '';
   let busy = false;
   let again = false;
@@ -42,7 +44,7 @@ export async function preview(siteDir: string, { configFile = 'site.yml', port, 
     do {
       again = false;
       try {
-        const result = await build(siteDir, { configFile, preview: true });
+        const result = await build(siteDir, { configFile, preview: true, ...(progress && { progress }) });
         prefix = makeUrls((await loadConfig(siteDir, configFile)).config.baseUrl).prefix;
         built?.(result);
         if (server) {

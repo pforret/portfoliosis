@@ -12,8 +12,9 @@ theme:
   # spacing: airy           # room around the photos: tight (default), airy or single (one per screen)
   colors:                   # keep the quotes; also: background, text, quiet, line
     accent: "#e0785a"
-  # font:                   # Google Fonts name, or a .woff2 file in content/static/
-  #   text: Nunito
+  # font:                   # default: headings in Jost, text in EB Garamond; "font: system" is the fonts of the device
+  #   text: Nunito          # a Google Fonts name, or a .woff2 file in content/static/
+  #   heading: Lora         # default: the same as text
   # logo: logo.svg          # these three are files in content/static/
   # css: extra.css
   favicon: favicon.svg

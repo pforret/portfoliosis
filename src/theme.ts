@@ -5,6 +5,16 @@ import { googleFont } from './fonts.ts';
 import { SiteError, type Config, type Theme } from './types.ts';
 
 const FALLBACK = 'system-ui, sans-serif';
+/** For a site that chooses no fonts; the labels then use the heading font. */
+const DEFAULT_FONTS = { text: 'EB Garamond', heading: 'Jost' };
+/**
+ * What shows until these fonts arrive: fonts of the device, scaled to the same width. Otherwise a menu that just
+ * fits on a phone wraps at first, and the whole page moves up when the font arrives.
+ */
+const STAND_INS: Record<string, { local: string[]; scale: number; fallback: string }> = {
+  'EB Garamond': { local: ['Georgia', 'Gelasio'], scale: 86, fallback: 'Georgia, serif' },
+  Jost: { local: ['Arial', 'Liberation Sans', 'Roboto'], scale: 93, fallback: FALLBACK },
+};
 /** Keep in step with style.css. */
 const DEFAULTS = {
   dark: { background: '#101010', text: '#e9e9e7' },
@@ -34,8 +44,11 @@ export async function prepareTheme(config: Config, siteDir: string, files: Map<s
   const fontFiles = new Map<string, string>();
   const preload = new Set<string>();
   const faces = new Map<string, string>();
+  const own = Boolean(theme.font.text || theme.font.heading);
+  // A site with its own text font has headings in that font too.
+  const fonts: Theme['font'] = theme.font.system ? {} : own ? { text: DEFAULT_FONTS.text, ...theme.font } : DEFAULT_FONTS;
   for (const use of ['text', 'heading'] as const) {
-    const name = theme.font[use];
+    const name = fonts[use];
     if (!name) continue;
     if (name.startsWith('/')) {
       inStatic(name, `theme.font.${use}`);
@@ -46,13 +59,23 @@ export async function prepareTheme(config: Config, siteDir: string, files: Map<s
       variables.push(`--font-${use}: '${family}', ${FALLBACK};`);
       continue;
     }
-    const font = await googleFont(name, join(siteDir, '.cache'));
+    const font = await googleFont(name, join(siteDir, '.cache')).catch((error: unknown) => {
+      if (theme.font[use] || !(error instanceof SiteError)) throw error;
+      throw new SiteError(`${error.message}\nThis is a default font. To use the fonts of the visitor's device instead, set in site.yml:\n\n  theme:\n    font: system`);
+    });
     for (const { file } of font.faces) fontFiles.set(`assets/fonts/${file}`, join(font.dir, file));
     if (font.preload) preload.add(`/assets/fonts/${font.preload}`);
     faces.set(name, font.faces.map(({ weight, range, file }) =>
       `@font-face { font-family: '${name}'; font-weight: ${weight}; font-display: swap; src: url('fonts/${file}') format('woff2');${range && ` unicode-range: ${range};`} }`).join('\n'));
-    variables.push(`--font-${use}: '${name}', ${FALLBACK};`);
+    const standIn = STAND_INS[name];
+    if (standIn) {
+      const { local, scale } = standIn;
+      faces.set(`${name} stand-in`, `@font-face { font-family: '${name} stand-in'; src: ${local.map((font) => `local('${font}')`).join(', ')}; size-adjust: ${scale}%; }`);
+    }
+    variables.push(`--font-${use}: '${name}', ${standIn ? `'${name} stand-in', ${standIn.fallback}` : FALLBACK};`);
   }
+  // Not with own fonts: a heading font made for large letters cannot be read this small.
+  if (!own && !theme.font.system) variables.push('--font-label: var(--font-heading);');
 
   const colours = { ...DEFAULTS[theme.scheme], ...theme.colors };
   for (const name of ['text', 'quiet', 'accent'] as const) {

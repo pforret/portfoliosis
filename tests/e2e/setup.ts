@@ -4,19 +4,19 @@ import { build } from '../../src/build.ts';
 import { serve } from '../../src/serve.ts';
 import { makeSite, remove } from '../helpers.ts';
 
-/** Builds tests/site in both schemes, a site with a long event, and one with each kind of wide spacing, and serves them for all tests. */
+/** All with the fonts of the device, so that nothing is downloaded. Builds tests/site in both schemes, a site with a long event, and one with each kind of wide spacing, and serves them for all tests. */
 export default async function setup(): Promise<() => Promise<void>> {
   const site = join(import.meta.dirname, '../site');
   const shapes = [[600, 400], [400, 600], [500, 500], [800, 300]] as const;
   const long = await makeSite({
-    'site.yml': 'title: Long\nbaseUrl: https://photos.example.com/\nimages: { widths: [100, 200] }\n',
+    'site.yml': 'title: Long\nbaseUrl: https://photos.example.com/\nimages: { widths: [100, 200] }\ntheme: { font: system }\n',
     ...Object.fromEntries(Array.from({ length: 60 }, (_, i) => {
       const [width, height] = shapes[i % shapes.length]!;
       return [`content/portfolio/2019/long/p${String(i).padStart(2, '0')}.jpg`, { width, height, colour: `hsl(${i * 6}, 50%, 40%)` }];
     })),
   });
   const large = [[1600, 1067], [1067, 1600], [1600, 1600], [1600, 600]] as const;
-  const spacing = (name: string) => `title: Spacious\nbaseUrl: https://photos.example.com/\nimages: { widths: [400, 1600] }\ntheme: { spacing: ${name} }\n`;
+  const spacing = (name: string) => `title: Spacious\nbaseUrl: https://photos.example.com/\nimages: { widths: [400, 1600] }\ntheme: { spacing: ${name}, font: system }\n`;
   const spacious = await makeSite({
     'site.yml': spacing('airy'),
     'site.single.yml': spacing('single'),

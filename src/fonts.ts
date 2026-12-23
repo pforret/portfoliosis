@@ -60,7 +60,10 @@ export async function googleFont(family: string, cacheDir: string, get: typeof f
   }
 
   const fetchFont = (url: string) => download(family, url, get, { 'user-agent': BROWSER });
-  const css = await (await fetchFont(cssUrl(family, ':wght@400;700&display=swap'))).text();
+  const loadCss = async () => (await fetchFont(cssUrl(family, ':wght@400;700&display=swap'))).text();
+  let css = await loadCss();
+  // Google sometimes answers a first request without files, and right after it with them.
+  if (!css.includes('.woff2')) css = await loadCss();
   const files = new Map<string, string>();
   const faces: Face[] = [];
   let preload: string | undefined;

@@ -9,6 +9,7 @@ import { drawingFont } from './fonts.ts';
 import { makeImages, pool } from './images.ts';
 import type { Context } from './render/layout.ts';
 import { escape } from './render/html.ts';
+import type { Progress } from './progress.ts';
 import { prepareTheme } from './theme.ts';
 import { eventPage, homePage, notFoundPage, photoPage, sectionPage, textPage, yearPage } from './render/pages.ts';
 import { IMAGE, scanContent, scanPages, STATIC } from './scan.ts';
@@ -24,10 +25,11 @@ const MB = 1024 * 1024;
 export const PREVIEW = join('.cache', 'preview');
 
 /** `preview` builds for `serve`, in .cache/, so that public/ only changes with a real build. */
-export type BuildOptions = { configFile?: string; out?: string; preview?: boolean };
+export type BuildOptions = { configFile?: string; out?: string; preview?: boolean; progress?: (progress: Progress) => void };
 export type BuildResult = { outDir: string; pages: number; photos: number; encoded: number; bytes: number; warnings: string[] };
 
-export async function build(siteDir: string, { configFile, out = 'public', preview = false }: BuildOptions = {}): Promise<BuildResult> {
+export async function build(siteDir: string, { configFile, out = 'public', preview = false, progress }: BuildOptions = {}): Promise<BuildResult> {
+  progress?.({ step: 'read' });
   const { config, warnings } = await loadConfig(siteDir, configFile);
   const outDir = await checkOutDir(siteDir, preview ? PREVIEW : out, preview);
   await checkLayout(siteDir);
@@ -44,11 +46,16 @@ export async function build(siteDir: string, { configFile, out = 'public', previ
   if (font && photos.some(({ mark }) => mark)) await loadFont(font, await drawingFont(font, join(siteDir, '.cache')));
 
   let encoded = 0;
+  let done = 0;
+  progress?.({ step: 'photos', done, total: photos.length, made: encoded });
   await pool(photos, async ({ photo, mark }) => {
     const made = await makeImages(photo.source, join(siteDir, '.cache'), config.images, mark);
     photo.images = made.images;
     if (made.encoded) encoded++;
+    done++;
+    progress?.({ step: 'photos', done, total: photos.length, made: encoded, file: relative(join(siteDir, 'content'), photo.source) });
   });
+  progress?.({ step: 'pages' });
 
   const texts = new Map<string, string>();
   const copies = new Map<string, string>();

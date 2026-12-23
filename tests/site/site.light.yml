@@ -12,8 +12,7 @@ theme:
   # spacing: airy           # room around the photos: tight (default), airy or single (one per screen)
   colors:                   # keep the quotes; also: background, text, quiet, line
     accent: "#a63d1f"
-  # font:                   # Google Fonts name, or a .woff2 file in content/static/
-  #   text: Nunito
+  font: system              # the tests must not download fonts
   # logo: logo.svg          # these three are files in content/static/
   # css: extra.css
   favicon: favicon.svg

@@ -63,7 +63,7 @@ describe('a complete site', () => {
 
   test('photo pages show the values there are, and no empty fields', async () => {
     const full = await read(dir, `${OUT}/${A}.html`);
-    for (const value of ['16 March 2019, 00:38', '<dt>Keywords</dt>']) expect(full).toContain(value);
+    for (const value of ['16 March 2019, 00:38', '<dt>Keywords</dt>', '>Portfolio</a>']) expect(full).toContain(value);
     // The user does not want camera settings on the page.
     expect(full).not.toMatch(/X100T|f\/2|1\/200 s|23 mm|Camera|Lens|ISO/);
     const bare = await read(dir, `${OUT}/${C}.html`);

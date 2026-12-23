@@ -48,7 +48,8 @@ Then, each time you have new photos:
    and the originals are never changed.
 2. `npx portfoliosis index` writes an [`index.md`](#indexmd-of-a-series) for the series, with a line for each photo where
    you can type captions. Run it again after adding photos: it only adds what is new.
-3. `npx portfoliosis serve` shows the site on <http://localhost:4000/>. Leave it running; the page follows every change.
+3. `npx portfoliosis serve` shows the site on <http://localhost:4000/>. The first time it makes all images, and shows how far it is.
+   Leave it running; the page follows every change.
 4. `npx portfoliosis deploy` makes the website and pushes it, after you type `yes`.
 
 **Your original photos are not in git**, and so not in the repository: make your own backup of them.
@@ -149,7 +150,7 @@ theme:
   spacing: tight               # tight, airy or single, see below
   colors:                      # keep the quotes: YAML reads a bare # as a comment
     accent: "#e0785a"          # also: background, text, quiet, line
-  font:
+  font:                        # default: Jost and EB Garamond, see below
     text: Nunito               # a Google Fonts name, or a .woff2 file in content/static/
     heading: Abril Fatface     # default: the same as text
   logo: logo.svg               # files in content/static/
@@ -185,7 +186,7 @@ slideshow:
 watermark:                     # default: none
   text: "{year} example.com"   # keep the quotes; {year} of the photo, and {author}
   position: SouthEast          # or NorthWest, North, NorthEast, West, Center, East, SouthWest, South
-  font: Nunito                 # a Google Fonts name; default: theme.font.text
+  font: Nunito                 # a Google Fonts name; default: your theme.font.text, or a plain sans-serif
   size: 2.5                    # height of the text, in % of the long edge of the photo
   color: "#ffffff"
   shadow: "#000000"            # or none
@@ -197,7 +198,12 @@ watermark:                     # default: none
   has the same rows with wide margins and larger gaps. `single` shows the photos of an event, and the featured
   photos on the home page, one per screen; the covers of events stay in rows, as in `airy`.
 - **Fonts** are downloaded from Google once, kept in `.cache/`, and published with the site, so
-  visitors never connect to Google. Without `font`, the fonts of the visitor's device are used.
+  visitors never connect to Google. Without `font`, headings are in Jost and text is in EB Garamond, so the first build
+  of a site needs internet. `font: system` uses the fonts of the visitor's device instead, without any download; choose
+  it, or fonts of your own, for a language such as Greek or Japanese, because Jost has no letters for it.
+- **Labels** are the menu, dates, places and other small texts, in small spaced capitals. They use your `text` font, or Jost
+  when you set no fonts. For normal letters, put this in your own style sheet (`css`):
+  `:root { --label-case: none; --label-spacing: 0; --label-size: 0.9375rem; }`
 - **Watermark** is a line of text on every published photo, in all sizes. Your own photos in `content/` are never changed.
   `{year}` is the year of the photo, or of the series for a photo without a date. The text is at least 12px high, and gets
   smaller when it would not fit. Set `watermark: false` in `index.md` to leave it out for a series or a photo. A change makes

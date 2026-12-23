@@ -66,9 +66,13 @@ function readTheme(data: Fields, where: string, warnings: string[]): Theme {
     colors[name] = colour;
   }
 
-  const fontReader = fieldReader(read.map('font'), `${where}: theme.font`);
+  const system = data.font === 'system';
+  if (typeof data.font === 'string' && !system) {
+    throw new SiteError(`${where}: "theme.font" must be system, for the fonts of the visitor's device, or have a line "text: ${data.font}" below it`);
+  }
+  const fontReader = fieldReader(system ? {} : read.map('font'), `${where}: theme.font`);
   for (const key of fontReader.unknownKeys(['text', 'heading'])) warnings.push(`${where}: unknown setting "theme.font.${key}"`);
-  const font: Theme['font'] = {};
+  const font: Theme['font'] = system ? { system } : {};
   for (const name of ['text', 'heading'] as const) {
     const value = fontReader.text(name);
     if (!value) continue;

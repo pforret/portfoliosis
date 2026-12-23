@@ -7,6 +7,14 @@
   --accent: #e0785a;
   --font-text: Seravek, 'Gill Sans Nova', Ubuntu, Calibri, 'DejaVu Sans', sans-serif;
   --font-heading: var(--font-text);
+  --size-text: 1.1875rem;
+  --size-small: 0.9375rem;
+  --size-title: clamp(1.75rem, 1.4rem + 1.4vw, 2.5rem);
+  /* The small style of everything that labels something: menu, dates, places and so on. */
+  --font-label: var(--font-text);
+  --label-size: 0.8125rem;
+  --label-spacing: 0.1em;
+  --label-case: uppercase;
   --gap: 6px;
   --side: clamp(16px, 3vw, 48px);
 }
@@ -35,6 +43,8 @@ html {
 }
 body {
   margin: 0;
+  font-size: var(--size-text);
+  line-height: 1.5;
   min-height: 100vh;
   display: flex;
   flex-direction: column;
@@ -58,6 +68,20 @@ h3 {
   font-weight: 400;
   line-height: 1.15;
   text-wrap: balance;
+  font-variant-numeric: lining-nums;
+}
+header.site nav a,
+.trail,
+.facts,
+.label p,
+.pager a,
+.about dt {
+  font-family: var(--font-label);
+  font-size: var(--label-size);
+  line-height: 1.6;
+  letter-spacing: var(--label-spacing);
+  text-transform: var(--label-case);
+  font-variant-numeric: lining-nums;
 }
 a {
   color: inherit;
@@ -124,7 +148,7 @@ header.site nav a {
 footer.site {
   margin-top: 64px;
   color: var(--quiet);
-  font-size: 0.875rem;
+  font-size: var(--size-small);
 }
 footer.site p a {
   text-decoration: underline;
@@ -152,14 +176,14 @@ footer.site p a {
   max-width: 40rem;
   padding: 16px var(--side) 32px;
   color: var(--quiet);
-  font-size: 1.125rem;
 }
 .heading {
   max-width: 52rem;
   padding: 24px var(--side) 32px;
 }
-.heading h1 {
-  font-size: clamp(1.75rem, 1.4rem + 1.4vw, 2.5rem);
+.heading h1,
+article.prose h1 {
+  font-size: var(--size-title);
 }
 .trail,
 .facts {
@@ -244,8 +268,8 @@ footer.site p a {
   font-size: 1.25rem;
 }
 .label p {
+  margin-top: 2px;
   color: var(--quiet);
-  font-size: 0.875rem;
 }
 [data-spacing] .rows {
   padding: 0 var(--side);
@@ -316,12 +340,10 @@ a:hover .label :is(h2, h3) {
 .about p + p {
   margin-top: 12px;
 }
-.about dl {
-  font-size: 0.9375rem;
-}
 .about dl div {
   display: grid;
   grid-template-columns: 8rem 1fr;
+  align-items: baseline;
   gap: 16px;
   padding: 6px 0;
   border-top: 1px solid var(--line);
@@ -344,9 +366,6 @@ a:hover .label :is(h2, h3) {
 article.prose {
   max-width: 44rem;
   padding: 24px var(--side);
-}
-article.prose h1 {
-  font-size: clamp(1.75rem, 1.4rem + 1.4vw, 2.5rem);
 }
 
 @media (max-width: 640px) {
@@ -410,7 +429,6 @@ article.prose h1 {
 .slide .label p {
   margin-top: 6px;
   color: inherit;
-  font-size: 1rem;
 }
 .banner button {
   position: absolute;
@@ -473,7 +491,6 @@ button:not(.is-playing) .pause,
 }
 .pswp__caption strong {
   font-family: var(--font-heading);
-  font-size: 1.125rem;
 }
 .pswp__caption strong + span {
   color: var(--quiet);

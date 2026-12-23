@@ -110,6 +110,8 @@ test('the text has the year of the photo, or of the event, and the author', () =
   const of = (changes: object) => markFor(config, event, { meta: { keywords: [], ...changes } } as unknown as Photo);
   expect(of({ date: '2018-12-31T23:59' })).toMatchObject({ text: '2018 Ann & Bo', font: 'Nunito' });
   expect(of({})?.text).toBe('2019 Ann & Bo');
+  // Also for a site with the default fonts: its published photos must not change.
+  expect(markFor({ ...config, theme: { font: {} } } as unknown as Config, event, { meta: {} } as Photo)?.font).toBe('sans-serif');
   expect(markFor({ ...config, theme: { font: { text: '/own.woff2' } } } as Config, event, { meta: {} } as Photo)?.font).toBe('sans-serif');
   expect(markFor(config, event, { meta: {}, unmarked: true } as Photo)).toBeUndefined();
 });

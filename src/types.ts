@@ -15,8 +15,11 @@ export type Theme = {
   /** Room around the photos in a grid; `single` also shows them one per screen. */
   spacing: (typeof SPACINGS)[number];
   colors: Partial<Record<ColourName, string>>;
-  /** A Google Fonts family, a font file in content/static/, or nothing for the fonts of the visitor's device. */
-  font: { text?: string; heading?: string };
+  /**
+   * A Google Fonts family or a font file in content/static/. Only what site.yml says: the default fonts are filled
+   * in by prepareTheme(), because the watermark does not follow them. `system` is the fonts of the visitor's device.
+   */
+  font: { text?: string; heading?: string; system?: true };
   logo?: string;
   favicon?: string;
   css?: string;
