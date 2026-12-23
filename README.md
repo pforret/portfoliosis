@@ -174,6 +174,8 @@ analytics:
 head: |                        # your own HTML for every page, such as another analytics script
   <meta name="google-site-verification" content="...">
 
+metadata: off                  # on shows camera, lens and exposure on the page of each photo
+
 images:
   widths: [400, 800, 1600, 2400]
   quality: 80
@@ -252,7 +254,7 @@ stay in the menu and in the banner.
 ## Lightbox and slideshow
 
 A click on a photo opens it over the page. The address becomes that of the photo, so it can be shared; Back
-returns to the event. The play button, or the space bar, starts the slideshow; any key, click or swipe stops it.
+returns to the event. The left and right arrow keys go to the previous and next photo, also on the page of a photo. The play button, or the space bar, starts the slideshow; any key, click or swipe stops it.
 
 The transition is used for the slideshow, the arrows and the banner:
 
@@ -264,14 +266,28 @@ The transition is used for the slideshow, the arrows and the banner:
 Visitors who asked their device for less motion get no effects, and neither do browsers from before
 Chrome 111, Safari 18 and Firefox 144.
 
+## From page to page
+
+Pages fade into each other. The cover of an event, also in the banner, glides to its place among the photos of the event,
+and back again, if that place is on the screen.
+
+This works in Chrome and Edge 126, Safari 26.2 and Firefox 162, and later. Safari 18.2 to 26.1 only fades; older browsers
+go to the next page at once, as do visitors who asked their device for less motion.
+
+To turn it off, put this in the style sheet of your site (`theme.css` in `site.yml`):
+
+```css
+@view-transition { navigation: none; }
+```
+
 ## Good to know
 
 - **RSS**: `/feed.xml` has the 20 newest events, by the date of the event.
 
 - **Photo URLs** such as `.../ag6u4` are made from the filename. Adding, removing or exporting photos
   again does not change them; renaming a file does, unless you set `id`.
-- **Privacy**: published photos have no metadata at all, so no camera serial numbers either. The
-  originals are never published. Everything in `content/static/` is published as it is.
+- **Privacy**: published photos have no metadata at all, so no camera serial numbers either. With `metadata: on`
+  the page of a photo shows its camera, lens and exposure as text. The originals are never published. Everything in `content/static/` is published as it is.
 - **Size**: photos are published at 2400px at most.
 
 ## Develop

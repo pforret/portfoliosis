@@ -128,7 +128,7 @@ describe('spacing', () => {
     for (const page of Object.values(pages)) expect(page).toContain(`<html lang="en" data-scheme="dark" data-spacing="${spacing}">`);
     for (const file of ['index.html', 'portfolio/2019/gent/index.html']) {
       if (spacing === 'single') {
-        expect(items(pages[file]!), file).toContain('<li style="--r:1.5;--w:300px">');
+        expect(items(pages[file]!), file).toContain('<li style="--r:1.5;--w:300px"');
         expect(items(pages[file]!), file).toContain('sizes="min(100vw, calc(86vh * 1.5))"');
       } else expect(items(pages[file]!), file).not.toMatch(/--w|86vh/);
     }

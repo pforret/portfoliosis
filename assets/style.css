@@ -308,24 +308,47 @@ a:hover .label :is(h2, h3) {
   width: 100%;
   height: auto;
 }
-.pager {
+.viewer {
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  gap: 16px;
-  padding: 12px var(--side);
+  grid-template: 'prev photo next' auto '. up .' auto / clamp(48px, 6vw, 88px) minmax(0, 1fr) clamp(48px, 6vw, 88px);
+}
+.photo {
+  grid-area: photo;
+}
+/* Its links are placed in the grid of the viewer. */
+.pager {
+  display: contents;
 }
 .pager a {
-  padding: 8px 0;
-  white-space: nowrap;
+  position: relative;
   text-decoration: none;
 }
 .pager .up {
+  grid-area: up;
+  padding: 20px 16px;
   color: var(--quiet);
   text-align: center;
-  white-space: normal;
+}
+.pager .up:hover {
+  color: var(--accent);
+}
+/* As high as the photo, so that they are easy to hit. */
+.pager [rel] {
+  display: grid;
+  place-items: center;
+}
+.pager [rel='prev'] {
+  grid-area: prev;
 }
 .pager [rel='next'] {
-  justify-self: end;
+  grid-area: next;
+}
+.pager svg {
+  width: 24px;
+  height: 48px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
 }
 .about {
   display: grid;
@@ -369,6 +392,12 @@ article.prose {
 }
 
 @media (max-width: 640px) {
+  .viewer {
+    grid-template: 'photo photo photo' auto 'prev up next' minmax(56px, auto) / 64px minmax(0, 1fr) 64px;
+  }
+  .pager svg {
+    height: 32px;
+  }
   .rows {
     --row: 190px;
   }
@@ -618,4 +647,23 @@ button:not(.is-playing) .pause,
   [data-transition='blur']:has(.leaving) .current {
     animation: sharpen 1200ms ease-out both;
   }
+}
+
+/* From page to page: a short fade, in which the cover of an event moves to its place on the other page. */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+}
+html:not([data-effect])::view-transition-group(*),
+html:not([data-effect])::view-transition-old(*),
+html:not([data-effect])::view-transition-new(*) {
+  animation-duration: 350ms;
+}
+/* The banner crops its photos. Without the clip both crops would stick out of the moving frame. */
+::view-transition-old(cover),
+::view-transition-new(cover) {
+  height: 100%;
+  object-fit: cover;
+  overflow: clip;
 }

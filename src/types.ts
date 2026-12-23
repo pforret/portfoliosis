@@ -59,6 +59,8 @@ export type Config = {
   analytics?: Analytics;
   /** The user's own HTML for the head of every page. */
   head: string;
+  /** Shows camera, lens and exposure on the photo pages. */
+  metadata: boolean;
   images: { widths: number[]; quality: number };
   slideshow: Slideshow;
   watermark?: Watermark;

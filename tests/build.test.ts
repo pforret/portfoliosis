@@ -64,7 +64,7 @@ describe('a complete site', () => {
   test('photo pages show the values there are, and no empty fields', async () => {
     const full = await read(dir, `${OUT}/${A}.html`);
     for (const value of ['16 March 2019, 00:38', '<dt>Keywords</dt>', '>Portfolio</a>']) expect(full).toContain(value);
-    // The user does not want camera settings on the page.
+    // Only with `metadata: on` in site.yml.
     expect(full).not.toMatch(/X100T|f\/2|1\/200 s|23 mm|Camera|Lens|ISO/);
     const bare = await read(dir, `${OUT}/${C}.html`);
     expect(bare).not.toMatch(/<dl>|<dt>|undefined|null|NaN/);
@@ -118,6 +118,17 @@ describe('a complete site', () => {
     }
   });
 
+  test('every page has the script for page transitions, and only event pages mark their cover', async () => {
+    const pages = (await files(join(dir, 'public'))).filter((file) => file.endsWith('.html'));
+    for (const file of pages) {
+      const page = await read(dir, file);
+      expect(page.split('</head>')[0]!.match(/addEventListener\('pagereveal'/g), file).toHaveLength(1);
+      const count = /^portfolio\/\d+\/[^/]+\/index\.html$/.test(file) ? 1 : 0;
+      expect(page.match(/<li style="--r:[^"]+" id="cover" data-cover>/g) ?? [], file).toHaveLength(count);
+      expect(page.match(/<link rel="expect" href="#cover" blocking="render">/g) ?? [], file).toHaveLength(count);
+    }
+  });
+
   test('all internal links and images exist', async () => {
     expect(await brokenLinks(dir, '')).toEqual([]);
   });
@@ -130,6 +141,26 @@ describe('a complete site', () => {
     expect(tags[0]).toMatch(/-100\.webp 100w, \S+-200\.webp 200w, \S+-300\.webp 300w"/);
     expect(tags[1]).toMatch(/-300\.webp 200w"/);
   });
+});
+
+test('with metadata on, photo pages show the camera data there is, and no photo is made again', async () => {
+  const dir = await makeSite({ ...CONTENT, [`${EVENT}/TP.20190315.2211.0002.jpg`]: { tags: { ISO: 400, LensModel: 'EF85mm f/1.8 USM' } } });
+  try {
+    await build(dir);
+    await writeFile(join(dir, 'site.yml'), `${SITE}metadata: on\n`);
+    expect((await build(dir)).encoded).toBe(0);
+    const rows = async (id: string) =>
+      [...(await read(dir, `${OUT}/${id}.html`)).matchAll(/<dt>(.*?)<\/dt><dd>(.*?)<\/dd>/g)].map(([, name, value]) => [name, value!.replaceAll('\u00a0', '_')]);
+    expect(await rows(A!)).toEqual([
+      ['Date', '16 March 2019, 00:38'], ['Camera', 'X100T'], ['Exposure', '23_mm · f/2 · 1/200_s · ISO_200'],
+      ['Keywords', expect.stringContaining('tango')],
+    ]);
+    expect(await rows(B!)).toEqual([['Date', '15 March 2019, 22:11'], ['Lens', 'EF85mm f/1.8 USM'], ['Exposure', 'ISO_400']]);
+    expect(await read(dir, `${OUT}/${C}.html`)).not.toContain('<dl>');
+    expect(await read(dir, `${OUT}/index.html`)).not.toMatch(/X100T|ISO/);
+  } finally {
+    await remove(dir);
+  }
 });
 
 test('the same site below a base path', async () => {
@@ -166,6 +197,25 @@ test.each([['', 5], ['slideshow: { banner: 2 }', 2], ['slideshow: { banner: 1 }'
   }
 });
 
+test('an event page marks the chosen cover, and waits for it only when it is one of the first photos', async () => {
+  const photo = (i: number) => `p${String(i).padStart(2, '0')}.jpg`;
+  const event = (name: string, cover: number) => ({
+    [`content/portfolio/2019/${name}/index.md`]: `---\ncover: ${photo(cover)}\n---\n`,
+    ...Object.fromEntries(Array.from({ length: 14 }, (_, i) => [`content/portfolio/2019/${name}/${photo(i + 1)}`, {}])),
+  });
+  const dir = await makeSite({ 'site.yml': SITE.replace('[100, 200, 400]', '[100]'), ...event('early', 12), ...event('late', 13) });
+  try {
+    await build(dir);
+    for (const [name, cover, waits] of [['early', 12, true], ['late', 13, false]] as const) {
+      const page = await read(dir, `portfolio/2019/${name}/index.html`);
+      expect([...page.matchAll(/data-cover[^>]*><a href="([^"]+)"/g)].map((match) => match[1])).toEqual([`/portfolio/2019/${name}/${photoId(photo(cover))}`]);
+      expect(page.includes('rel="expect"'), name).toBe(waits);
+    }
+  } finally {
+    await remove(dir);
+  }
+});
+
 describe('featured photos', () => {
   const OLD = 'content/portfolio/2018/other';
   const photos = {
@@ -195,6 +245,7 @@ describe('featured photos', () => {
     const grid = /<ul class="rows" data-gallery[\s\S]*?<\/ul>/.exec(home)![0];
     expect([...grid.matchAll(/<a href="([^"]+)"/g)].map((match) => match[1])).toEqual(inOrder);
     expect(grid).toContain('data-title="First" data-caption="Hello"');
+    expect(home).not.toMatch(/<li[^>]* data-cover|rel="expect"/);
     expect([...home.matchAll(/<script[^>]* src="\/assets\/([a-z]+)-/g)].map((match) => match[1])).toEqual(['banner', 'gallery']);
     expect(home).toMatch(/<link rel="stylesheet" href="\/assets\/photoswipe-[\d.]+\/photoswipe\.css">/);
     // The first photo of the banner is the only one that loads early.

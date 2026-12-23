@@ -10,6 +10,8 @@ const COVER_ROW = 440;
 /** Rows are stretched to fill the width, by about this much. */
 const STRETCH = 1.25;
 const EAGER = 3;
+/** An event page waits for its cover before the first paint, but only if it is one of the first photos. */
+const EXPECT = 12;
 
 function imagesOf(photo: Photo): ImageSet {
   if (!photo.images) throw new Error(`No images made for ${photo.file}`);
@@ -34,8 +36,11 @@ const rowSizes = (photo: Photo, row: number) => `(max-width: 640px) 100vw, min(1
 /** `sizes` for a photo that fits on the screen; keep in step with the 86vh in style.css. */
 const screenSizes = (photo: Photo) => `min(100vw, calc(86vh * ${ratio(photo)}))`;
 
-/** The photos may be of several events, as on the home page; the lightbox steps through all of them. */
-function photoGrid(context: Context, shown: Shown[], eager: boolean): Html {
+/**
+ * The photos may be of several events, as on the home page; the lightbox steps through all of them.
+ * An event page marks its cover, for the transition from and to the pages that show it.
+ */
+function photoGrid(context: Context, shown: Shown[], eager: boolean, cover?: Photo): Html {
   const { urls, site, lightbox } = context;
   const { transition, seconds } = site.config.slideshow;
   const single = site.config.theme.spacing === 'single';
@@ -44,7 +49,7 @@ function photoGrid(context: Context, shown: Shown[], eager: boolean): Html {
     const { title, caption } = photo.meta;
     const srcset = imagesOf(photo).variants.map((variant) => `${urls.path(paths.variant(event, photo, variant))} ${variant.width}w`).join(', ');
     return html`
-<li style="--r:${ratio(photo)}${single && `;--w:${full.width}px`}"><a href="${urls.path(paths.photo(event, photo))}" data-pswp-src="${urls.path(paths.variant(event, photo, full))}" data-pswp-width="${full.width}" data-pswp-height="${full.height}" data-pswp-srcset="${srcset}"${title && html` data-title="${title}"`}${caption && caption !== title && html` data-caption="${caption}"`}>${image(context, event, photo, single ? screenSizes(photo) : rowSizes(photo, PHOTO_ROW), eager && i < EAGER, eager && i === 0)}</a></li>`;
+<li style="--r:${ratio(photo)}${single && `;--w:${full.width}px`}"${photo === cover && raw(' id="cover" data-cover')}><a href="${urls.path(paths.photo(event, photo))}" data-pswp-src="${urls.path(paths.variant(event, photo, full))}" data-pswp-width="${full.width}" data-pswp-height="${full.height}" data-pswp-srcset="${srcset}"${title && html` data-title="${title}"`}${caption && caption !== title && html` data-caption="${caption}"`}>${image(context, event, photo, single ? screenSizes(photo) : rowSizes(photo, PHOTO_ROW), eager && i < EAGER, eager && i === 0)}</a></li>`;
   })}
 </ul>`;
 }
@@ -126,14 +131,16 @@ export function eventPage(context: Context, section: Section, event: Event): str
   const facts = [event.location, eventDate(event, site.config.lang), count(event.photos.length, 'photo')].filter(Boolean).join(' · ');
   return layout(
     context,
-    { path: paths.event(event), title: event.title, description: event.description ?? (summary(event.body) || facts), section: paths.section(section), image: { event, photo: event.cover }, script: 'gallery', fade: true },
+    { path: paths.event(event), title: event.title, description: event.description ?? (summary(event.body) || facts), section: paths.section(section), image: { event, photo: event.cover }, script: 'gallery', fade: true, ...(event.photos.slice(0, EXPECT).includes(event.cover) && { expect: 'cover' }) },
     html`<div class="heading"><p class="trail"><a href="${urls.path(paths.section(section))}">${section.title}</a> / <a href="${urls.path(paths.year(section.slug, event.year))}">${event.year}</a></p>
 <h1>${event.title}</h1>
 <p class="facts">${facts}</p>
 ${event.body && html`<div class="prose">${markdown(event.body, urls)}</div>`}</div>
-${photoGrid(context, event.photos.map((photo) => ({ event, photo })), true)}`,
+${photoGrid(context, event.photos.map((photo) => ({ event, photo })), true, event.cover)}`,
   );
 }
+
+const arrow = (path: string, name: string) => html`<svg aria-hidden="true" viewBox="0 0 24 48"><path d="${path}"/></svg><span class="hidden">${name}</span>`;
 
 export function photoPage(context: Context, section: Section, event: Event, index: number): string {
   const { urls, site } = context;
@@ -144,6 +151,11 @@ export function photoPage(context: Context, section: Section, event: Event, inde
   const position = `${index + 1} / ${event.photos.length}`;
   const details: [string, string | undefined][] = [
     ['Date', meta.date && showDateTime(meta.date, site.config.lang)],
+    ...(site.config.metadata ? [
+      ['Camera', meta.camera],
+      ['Lens', meta.lens],
+      ['Exposure', [meta.focalLength, meta.aperture, meta.shutter, meta.iso && `ISO ${meta.iso}`].filter(Boolean).join(' · ').replace(/(?<!·) (?!·)/g, '\u00a0')],
+    ] as [string, string | undefined][] : []),
     ['Keywords', meta.keywords.join(', ')],
   ];
   const shown = details.filter(([, value]) => value);
@@ -158,14 +170,16 @@ export function photoPage(context: Context, section: Section, event: Event, inde
       image: { event, photo },
       script: 'photo',
     },
-    html`<figure class="photo" style="--r:${ratio(photo)};--w:${largest(photo).width}px">
+    html`<div class="viewer">
+<figure class="photo" style="--r:${ratio(photo)};--w:${largest(photo).width}px">
 ${image(context, event, photo, screenSizes(photo), true, true)}
 </figure>
 <nav class="pager" aria-label="Photos">
-${previous ? html`<a rel="prev" href="${urls.path(paths.photo(event, previous))}">← Previous</a>` : html`<span></span>`}
+${previous ? html`<a rel="prev" href="${urls.path(paths.photo(event, previous))}">${arrow('M18 6 6 24l12 18', 'Previous photo')}</a>` : html`<span></span>`}
 <a class="up" href="${urls.path(paths.event(event))}">${event.title}</a>
-${next ? html`<a rel="next" href="${urls.path(paths.photo(event, next))}">Next →</a>` : html`<span></span>`}
+${next ? html`<a rel="next" href="${urls.path(paths.photo(event, next))}">${arrow('m6 6 12 18L6 42', 'Next photo')}</a>` : html`<span></span>`}
 </nav>
+</div>
 <div class="about">
 <div><h1>${meta.title ?? event.title}</h1>
 <p class="facts">${position}</p>

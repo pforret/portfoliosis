@@ -94,7 +94,7 @@ test.describe('without JavaScript', () => {
     await page.locator('.rows a').first().click();
     await expect(page).toHaveURL(/\/summer-by-the-sea\/[0-9a-z]{5}$/);
     const first = page.url();
-    await page.getByRole('link', { name: 'Next →' }).click();
+    await page.getByRole('link', { name: 'Next photo' }).click();
     await expect(page).not.toHaveURL(first);
     await expect(page.locator('.photo img')).toBeVisible();
     await page.getByRole('link', { name: 'Summer by the Sea' }).click();

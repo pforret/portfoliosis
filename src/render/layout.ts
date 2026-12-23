@@ -31,6 +31,8 @@ export type PageInfo = {
   script?: Script | Script[];
   /** For pages with a grid: photos below the first ones fade in when they arrive. */
   fade?: boolean;
+  /** The id of an element that must be there before the first paint, so that a page transition finds it. */
+  expect?: string;
 };
 
 export type Script = 'gallery' | 'banner' | 'photo';
@@ -39,7 +41,7 @@ export type Script = 'gallery' | 'banner' | 'photo';
  * After a reload in the lightbox, Back changes the address to that of the event without loading its page,
  * because the lightbox had made both history entries. The comparison leaves links such as #main alone.
  */
-const PHOTO_SCRIPT = raw(`<script>{const{pathname}=location;addEventListener('popstate',()=>location.pathname!==pathname&&location.reload())}</script>`);
+const PHOTO_SCRIPT = raw(`<script>{const{pathname}=location;addEventListener('popstate',()=>location.pathname!==pathname&&location.reload());addEventListener('keydown',({key,repeat,altKey,ctrlKey,metaKey,shiftKey})=>{const rel={ArrowLeft:'prev',ArrowRight:'next'}[key];if(rel&&!repeat&&!altKey&&!ctrlKey&&!metaKey&&!shiftKey&&!(window.visualViewport?.scale>1))document.querySelector('.pager [rel='+rel+']')?.click()})}</script>`);
 
 /**
  * Marks photos as they arrive, for the fade in style.css; those that were there at once, such as cached ones,
@@ -47,6 +49,14 @@ const PHOTO_SCRIPT = raw(`<script>{const{pathname}=location;addEventListener('po
  * hence the capture. CSS only hides photos once this script has set data-fade.
  */
 const FADE_SCRIPT = raw(`<script>{const start=performance.now(),show=({target})=>{if(target.tagName==='IMG')target.dataset.shown=performance.now()-start<150?'now':''};for(const type of ['load','error'])document.addEventListener(type,show,true);document.documentElement.dataset.fade=''}</script>`);
+
+/**
+ * Names the cover of an event on the page that is left and on the one that opens, so that the browser moves it
+ * from one place to the other; without a name on both sides the pages only fade. An event page names its cover
+ * only for pages above it, or the cover of one event would move into that of another. Names are set for one
+ * transition, because the lightbox has its own. Inline, because pagereveal fires before a module would run.
+ */
+const COVER_SCRIPT = raw(`<script>{const onScreen=(frame)=>{const{top,bottom}=frame.getBoundingClientRect();return bottom>0&&top<innerHeight&&frame.checkVisibility({visibilityProperty:true})},depth=(path)=>path.split('/').length,name=({viewTransition:transition},address)=>{if(!transition)return;for(const step of ['ready','updateCallbackDone','finished'])transition[step].catch(()=>{});if(!address||document.querySelector('.pswp'))return;const{pathname}=new URL(address),frame=[...document.querySelectorAll('.slide>.frame,.covers .frame,[data-cover] .frame')].find((item)=>(item.closest('[data-cover]')?depth(pathname)<depth(location.pathname):item.parentElement.pathname===pathname)&&onScreen(item));if(!frame)return;frame.style.viewTransitionName='cover';transition.finished.catch(()=>{}).then(()=>{frame.style.viewTransitionName=''})};addEventListener('pageswap',(event)=>name(event,event.activation?.entry?.url));addEventListener('pagereveal',(event)=>name(event,window.navigation?.activation?.from?.url))}</script>`);
 
 /** Only counts visits to the real address, so not those to the preview on the owner's computer. */
 function analytics({ site, urls }: Context): Html | undefined {
@@ -98,6 +108,8 @@ ${page.image && preview && html`<meta property="og:image" content="${urls.absolu
 <meta property="og:image:width" content="${preview.width}">
 <meta property="og:image:height" content="${preview.height}">
 <meta name="twitter:card" content="summary_large_image">`}
+${page.expect && html`<link rel="expect" href="#${page.expect}" blocking="render">`}
+${COVER_SCRIPT}
 ${page.fade && FADE_SCRIPT}
 ${scripts.map((script, i) => html`${i > 0 && raw('\n')}${script === 'photo' ? PHOTO_SCRIPT : html`<script type="module" src="${urls.path(scriptPaths[script])}"></script>`}`)}
 ${analytics(context)}

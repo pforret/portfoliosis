@@ -4,7 +4,7 @@ import sharp from 'sharp';
 import { fieldReader, parseYaml, type Fields } from './text.ts';
 import { POSITIONS, SiteError, SPACINGS, TRANSITIONS, type Analytics, type ColourName, type Config, type Link, type Slideshow, type SocialLink, type Theme, type Watermark } from './types.ts';
 
-const KEYS = ['title', 'description', 'author', 'lang', 'baseUrl', 'theme', 'nav', 'footer', 'social', 'analytics', 'head', 'images', 'slideshow', 'watermark'];
+const KEYS = ['title', 'description', 'author', 'lang', 'baseUrl', 'theme', 'nav', 'footer', 'social', 'analytics', 'head', 'metadata', 'images', 'slideshow', 'watermark'];
 const COLOURS: ColourName[] = ['accent', 'background', 'text', 'quiet', 'line'];
 const MAX_EDGE = 2400;
 
@@ -161,6 +161,15 @@ function readWatermark(value: unknown, where: string, warnings: string[]): Water
   };
 }
 
+/** YAML 1.2 reads on and off as texts, not as true and false. */
+function readSwitch(value: unknown, key: string, where: string): boolean {
+  if (value === undefined || value === null || value === false) return false;
+  if (value === true) return true;
+  const text = String(value).toLowerCase();
+  if (text !== 'on' && text !== 'off') throw new SiteError(`${where}: "${key}" must be on or off`);
+  return text === 'on';
+}
+
 export async function loadConfig(siteDir: string, file = 'site.yml'): Promise<{ config: Config; warnings: string[] }> {
   let text: string;
   try {
@@ -205,6 +214,7 @@ export async function loadConfig(siteDir: string, file = 'site.yml'): Promise<{ 
       social: readSocial(data.social, file, warnings),
       ...(analytics && { analytics }),
       head: read.text('head') ?? '',
+      metadata: readSwitch(data.metadata, 'metadata', file),
       images: { widths: [...new Set(widths as number[])].sort((a, b) => a - b), quality },
       slideshow: readSlideshow(read.map('slideshow'), file, warnings),
       ...(watermark && { watermark }),
