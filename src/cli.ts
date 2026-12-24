@@ -4,7 +4,7 @@ import { createInterface } from 'node:readline/promises';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { build, type BuildResult } from './build.ts';
-import { checkPhotos } from './check.ts';
+import { checkPhotos, LEVELS, type Level } from './check.ts';
 import { findSite, indexSeries } from './index.ts';
 import { askAnswers, createSite } from './init.ts';
 import { preview } from './preview.ts';
@@ -32,6 +32,8 @@ Options
   --out <folder>    output folder in the site folder (default: public)
   --port <number>   port for serve (default: 4000, or the next free one)
   --html            for check: show the photos on a page, grouped by reason, instead of a list
+  --level <level>   for check: how blurry or overexposed a photo must be to be named: worst, medium or mild
+                    (default: medium; mild names the most photos)
 `;
 
 const COMMANDS = ['init', 'index', 'check', 'serve', 'build', 'push', 'deploy'];
@@ -93,16 +95,16 @@ async function runIndex(siteDir: string, folder: string): Promise<void> {
   }
 }
 
-async function runCheck(siteDir: string, folder: string, page: boolean): Promise<void> {
+async function runCheck(siteDir: string, folder: string, page: boolean, level: Level): Promise<void> {
   // The list itself can be piped to a file or another command.
   const { show, finish } = showProgress(process.stderr);
-  const { results, checked, warnings } = await checkPhotos(siteDir, folder, show).finally(() => finish(true));
+  const { results, checked, warnings } = await checkPhotos(siteDir, folder, show, level).finally(() => finish(true));
   warn(warnings);
   if (!page) for (const { file, reasons } of results) console.log(`${file}: maybe remove this photo, because it's ${reasons.join(' and ')}`);
   console.log(results.length
     ? `${results.length} of ${count(checked, 'photo')} may be better removed. To keep one, and not see it here again, set "check: false" for it in index.md.`
     : `${count(checked, 'photo')} checked, nothing to remove`);
-  if (page) console.log(pathToFileURL(await writeReport(siteDir, `${results.length} of ${count(checked, 'photo')} may be better removed`, results)).href);
+  if (page) console.log(pathToFileURL(await writeReport(siteDir, `${results.length} of ${count(checked, 'photo')} may be better removed`, results, level)).href);
 }
 
 async function runServe(siteDir: string, configFile: string, port?: number): Promise<void> {
@@ -156,6 +158,7 @@ async function main(): Promise<void> {
       out: { type: 'string', default: 'public' },
       port: { type: 'string' },
       html: { type: 'boolean', default: false },
+      level: { type: 'string' },
       help: { type: 'boolean', short: 'h', default: false },
     },
   });
@@ -163,6 +166,9 @@ async function main(): Promise<void> {
   if (values.help) return console.log(HELP);
   if (!command || positionals.length > 2 || !COMMANDS.includes(command)) throw new SiteError(HELP);
   if (values.html && command !== 'check') throw new SiteError('--html is only for check');
+  if (values.level !== undefined && command !== 'check') throw new SiteError('--level is only for check');
+  const level = values.level ?? 'medium';
+  if (!Object.hasOwn(LEVELS, level)) throw new SiteError(`--level must be ${Object.keys(LEVELS).join(', ')}`);
   if (command === 'init') return runInit(folder);
 
   const port = values.port === undefined ? undefined : Number(values.port);
@@ -170,7 +176,7 @@ async function main(): Promise<void> {
   const siteDir = await findSite(folder ?? '.', values.config);
   const options: Options = { configFile: values.config, out: values.out };
   if (command === 'index') return runIndex(siteDir, resolve(folder ?? '.'));
-  if (command === 'check') return runCheck(siteDir, resolve(folder ?? '.'), values.html);
+  if (command === 'check') return runCheck(siteDir, resolve(folder ?? '.'), values.html, level as Level);
   if (command === 'serve') return runServe(siteDir, values.config, port);
   if (command === 'build') return runBuild(siteDir, options);
   return runPush(siteDir, options, command === 'deploy');

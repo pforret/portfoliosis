@@ -7,7 +7,7 @@ export default defineConfig({
   globalSetup: './tests/e2e/setup.ts',
   projects: [
     { name: 'chromium', use: { browserName: 'chromium' } },
-    { name: 'firefox', use: { browserName: 'firefox' }, testMatch: /(lightbox|banner|fade|pages|photo)\.spec\.ts/ },
-    { name: 'webkit', use: { browserName: 'webkit' }, testMatch: /(lightbox|banner|fade|pages|photo)\.spec\.ts/ },
+    { name: 'firefox', use: { browserName: 'firefox' }, testMatch: /(lightbox|banner|fade|pages|photo|report)\.spec\.ts/ },
+    { name: 'webkit', use: { browserName: 'webkit' }, testMatch: /(lightbox|banner|fade|pages|photo|report)\.spec\.ts/ },
   ],
 });

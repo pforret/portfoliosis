@@ -12,15 +12,19 @@ import { fieldReader, parseFrontMatter, type Fields } from './text.ts';
  * choose them again. Sharpness is an order more than a verdict, so soft photos that are fine are named too.
  */
 const LIMITS = {
-  /** Lower is blurrier. */
-  sharpness: 1.8,
   /** Between the darkest and the lightest 1%, of 255. */
   range: 125,
   /** The lightest 1%, of 255. */
   light: 100,
-  /** Part of the photo that is pure white. */
-  white: 0.15,
 };
+
+/** How bad a photo must be: sharpness below this (lower is blurrier), or more than this part of it pure white. */
+export const LEVELS = {
+  worst: { sharpness: 1.5, white: 0.2 },
+  medium: { sharpness: 1.8, white: 0.15 },
+  mild: { sharpness: 2, white: 0.1 },
+};
+export type Level = keyof typeof LEVELS;
 
 /** Raise this when measure() changes, so that all photos are measured again. */
 const VERSION = 1;
@@ -40,7 +44,7 @@ export type Checked = { file: string; reasons: string[]; values: Measured };
  * Measures the photos in or below `folder`, also those of drafts, and gives the ones that may be better removed.
  * Only .cache/ is written.
  */
-export async function checkPhotos(siteDir: string, folder = siteDir, progress?: (progress: Progress) => void): Promise<{ results: Checked[]; checked: number; measured: number; warnings: string[] }> {
+export async function checkPhotos(siteDir: string, folder = siteDir, progress?: (progress: Progress) => void, level: Level = 'medium'): Promise<{ results: Checked[]; checked: number; measured: number; warnings: string[] }> {
   const warnings: string[] = [];
   const series: string[][] = [];
   const present = new Set<string>();
@@ -89,7 +93,7 @@ export async function checkPhotos(siteDir: string, folder = siteDir, progress?: 
       .map((file) => ({ file, values: cache.get(file) }))
       .filter((photo): photo is { file: string; values: Cached } => photo.values !== undefined)
       .map(({ file, values: { sharpness, range, light, white } }) => ({ file, values: { sharpness, range, light, white } }))
-      .map(({ file, values }) => ({ file, reasons: reasons(values), values, blur: isBlurry(values) ? values.sharpness : Infinity }))
+      .map(({ file, values }) => ({ file, reasons: reasons(values, level), values, blur: isBlurry(values, level) ? values.sharpness : Infinity }))
       .filter((photo) => photo.reasons.length)
       // Blurriest first, then the others in their own order.
       .sort((a, b) => (a.blur === b.blur ? 0 : a.blur - b.blur))
@@ -118,18 +122,18 @@ async function readSeries(siteDir: string, dir: string): Promise<{ photos: strin
 const isDark = ({ light }: Measured) => light < LIMITS.light;
 const isFlat = (values: Measured) => !isDark(values) && values.range < LIMITS.range;
 /** Edges of a dark or flat photo are always weak, so there they say nothing about blur. */
-const isBlurry = (values: Measured) => !isDark(values) && !isFlat(values) && values.sharpness < LIMITS.sharpness;
+const isBlurry = (values: Measured, level: Level) => !isDark(values) && !isFlat(values) && values.sharpness < LEVELS[level].sharpness;
 
-/** Names follow "because it's"; `worst` is lowest for the clearest case. */
-export const REASONS: { name: string; applies: (values: Measured) => boolean; worst: (values: Measured) => number }[] = [
-  { name: 'too blurry', applies: isBlurry, worst: ({ sharpness }) => sharpness },
-  { name: 'too flat', applies: isFlat, worst: ({ range }) => range },
-  { name: 'too dark', applies: isDark, worst: ({ light }) => light },
-  { name: 'overexposed', applies: ({ white }) => white > LIMITS.white, worst: ({ white }) => -white },
+/** Names follow "because it's"; `limit` says when it applies; `worst` is lowest for the clearest case. */
+export const REASONS: { name: string; limit: (level: Level) => string; applies: (values: Measured, level: Level) => boolean; worst: (values: Measured) => number }[] = [
+  { name: 'too blurry', limit: (level) => `sharpness below ${LEVELS[level].sharpness}`, applies: isBlurry, worst: ({ sharpness }) => sharpness },
+  { name: 'too flat', limit: () => `range below ${LIMITS.range}`, applies: isFlat, worst: ({ range }) => range },
+  { name: 'too dark', limit: () => `lightest below ${LIMITS.light}`, applies: isDark, worst: ({ light }) => light },
+  { name: 'overexposed', limit: (level) => `white above ${LEVELS[level].white * 100}%`, applies: ({ white }, level) => white > LEVELS[level].white, worst: ({ white }) => -white },
 ];
 
 /** Why a photo may be better removed; empty when it is fine. */
-export const reasons = (values: Measured): string[] => REASONS.filter(({ applies }) => applies(values)).map(({ name }) => name);
+export const reasons = (values: Measured, level: Level = 'medium'): string[] => REASONS.filter(({ applies }) => applies(values, level)).map(({ name }) => name);
 
 /** Values by the path of the photo in the site, not reasons, so that other limits need no new measuring. */
 async function readCache(cacheDir: string): Promise<Map<string, Cached>> {

@@ -187,7 +187,34 @@ describe('a site', () => {
     const page = async (results: Parameters<typeof writeReport>[2]) => readFile(await writeReport(dir, 'x', results), 'utf8');
     const both = await page([{ file: `${X}/b.jpg`, reasons: ['too blurry', 'overexposed'], values }]);
     expect(both).toMatch(/too blurry \(1\)[\s\S]*also overexposed[\s\S]*overexposed \(1\)[\s\S]*also too blurry/);
+    expect(both.match(/sharpness 1\.00 · white 20\.0% · range 200 · lightest 255/g)).toHaveLength(2);
+    expect(both).toMatch(/sharpness below 1\.8\.[\s\S]*white above 15%\./);
+    const worst = await readFile(await writeReport(dir, 'x', [{ file: `${X}/b.jpg`, reasons: ['too blurry', 'overexposed'], values }], 'worst'), 'utf8');
+    expect(worst).toMatch(/sharpness below 1\.5\.[\s\S]*white above 20%\./);
     expect(await page([])).toContain('Nothing to remove.');
+  });
+
+  test('--level names more or fewer blurry and overexposed photos, without measuring again', async () => {
+    const at = { worst: { sharpness: 1.5, white: 0.2 }, medium: { sharpness: 1.8, white: 0.15 }, mild: { sharpness: 2, white: 0.1 } };
+    for (const [level, { sharpness, white }] of Object.entries(at) as [keyof typeof at, { sharpness: number; white: number }][]) {
+      expect(reasons({ sharpness, range: 200, light: 255, white }, level)).toEqual([]);
+      expect(reasons({ sharpness: sharpness - 0.01, range: 200, light: 255, white: white + 0.01 }, level)).toEqual(['too blurry', 'overexposed']);
+      expect(reasons({ sharpness: 3, range: 100, light: 200, white: 0 }, level)).toEqual(['too flat']);
+      expect(reasons({ sharpness: 3, range: 50, light: 60, white: 0 }, level)).toEqual(['too dark']);
+    }
+    const names = async (level?: keyof typeof at) => {
+      const { results, measured } = await checkPhotos(dir, join(dir, X), undefined, level);
+      return { measured, names: results.map(({ file }) => file.split('/').at(-1)) };
+    };
+    // b is blurry (about 1.55), c more so (about 1.2), and a is flat.
+    expect((await names()).names).toEqual(['c.jpg', 'b.jpg', 'a.jpg']);
+    expect(await names('worst')).toEqual({ measured: 0, names: ['c.jpg', 'a.jpg'] });
+    expect(await names('mild')).toEqual({ measured: 0, names: ['c.jpg', 'b.jpg', 'a.jpg'] });
+
+    const cli = (...args: string[]) => promisify(execFile)(process.execPath, [join(import.meta.dirname, '../src/cli.ts'), ...args]);
+    expect((await cli('check', join(dir, X), '--level', 'worst')).stdout).toMatch(/^2 of 4 photos/m);
+    await expect(cli('check', dir, '--level', 'bad')).rejects.toMatchObject({ code: 1, stderr: '--level must be worst, medium, mild\n' });
+    await expect(cli('build', dir, '--level', 'worst')).rejects.toMatchObject({ code: 1, stderr: '--level is only for check\n' });
   });
 
   test('--html with another command stops before anything is done', async () => {
