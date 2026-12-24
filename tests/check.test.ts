@@ -6,7 +6,7 @@ import { promisify } from 'node:util';
 import sharp, { type Sharp } from 'sharp';
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import { build } from '../src/build.ts';
-import { checkPhotos, measure, reasons } from '../src/check.ts';
+import { checkPhotos, isBlurry, measure } from '../src/check.ts';
 import { writeReport } from '../src/report.ts';
 import { addFiles, files, makeSite, remove } from './helpers.ts';
 
@@ -32,7 +32,7 @@ async function grain(picture: Buffer, strength = 30): Promise<Buffer> {
   return sharp(data, { raw: info }).png().toBuffer();
 }
 
-const PICTURES = ['sharp', 'grain', 'soft', 'softer', 'softerGrain', 'flat', 'dark', 'white'] as const;
+const PICTURES = ['sharp', 'grain', 'softish', 'soft', 'softer', 'softerGrain', 'flat', 'dark', 'white'] as const;
 const pictures = {} as Record<(typeof PICTURES)[number], Buffer>;
 beforeAll(async () => {
   const picture = await drawing();
@@ -41,7 +41,8 @@ beforeAll(async () => {
   Object.assign(pictures, {
     sharp: await jpeg(sharp(picture)),
     grain: await jpeg(sharp(await grain(picture))),
-    soft: await jpeg(sharp(picture).blur(4)),
+    softish: await jpeg(sharp(picture).blur(4)),
+    soft: await jpeg(sharp(picture).blur(5)),
     softer: await jpeg(sharp(blurred)),
     softerGrain: await jpeg(sharp(await grain(blurred))),
     flat: await jpeg(sharp(picture).linear(0.35, 80)),
@@ -52,10 +53,10 @@ beforeAll(async () => {
 
 describe('one photo', () => {
   test.each([
-    ['sharp', []], ['grain', []], ['soft', ['too blurry']], ['softer', ['too blurry']], ['softerGrain', ['too blurry']],
-    ['flat', ['too flat']], ['dark', ['too dark']], ['white', ['overexposed']],
-  ] as const)('%s: %j', async (name, expected) => {
-    expect(reasons(await measure(pictures[name]))).toEqual(expected);
+    ['sharp', false], ['grain', false], ['softish', true], ['soft', true], ['softer', true], ['softerGrain', true],
+    ['flat', false], ['dark', false], ['white', false],
+  ] as const)('%s is blurry at medium: %j', async (name, expected) => {
+    expect(isBlurry(await measure(pictures[name]), 'medium')).toBe(expected);
   });
 
   test('grain hardly changes the sharpness', async () => {
@@ -67,19 +68,19 @@ describe('one photo', () => {
     const plain = await measure(pictures.sharp);
     const turned = await sharp(pictures.sharp).withMetadata({ orientation: 6 }).jpeg().toBuffer();
     expect((await measure(turned)).sharpness).toBeCloseTo(plain.sharpness, 0);
-    expect(reasons(await measure(await sharp(pictures.sharp).greyscale().toColourspace('b-w').jpeg().toBuffer()))).toEqual([]);
-    expect(reasons(await measure(await sharp(pictures.sharp).ensureAlpha(0.99).png().toBuffer()))).toEqual([]);
+    expect(isBlurry(await measure(await sharp(pictures.sharp).greyscale().toColourspace('b-w').jpeg().toBuffer()))).toBe(false);
+    expect(isBlurry(await measure(await sharp(pictures.sharp).ensureAlpha(0.99).png().toBuffer()))).toBe(false);
     for (const [width, height] of [[1, 1], [12, 8], [300, 200]] as const) {
       const values = await measure(await sharp({ create: { width, height, channels: 3, background: '#8a4b2f' } }).png().toBuffer());
       expect(Object.values(values).every(Number.isFinite)).toBe(true);
     }
   });
 
-  test('two reasons go together, but dark or flat is not also blurry', () => {
-    expect(reasons({ sharpness: 1, range: 200, light: 255, white: 0.2 })).toEqual(['too blurry', 'overexposed']);
-    expect(reasons({ sharpness: 1, range: 100, light: 200, white: 0 })).toEqual(['too flat']);
-    expect(reasons({ sharpness: 1, range: 50, light: 60, white: 0 })).toEqual(['too dark']);
-    expect(reasons({ sharpness: 1.8, range: 125, light: 100, white: 0.15 })).toEqual([]);
+  test('a dark or flat photo is never named, also not as blurry', () => {
+    expect(isBlurry({ sharpness: 1, range: 200, light: 255 })).toBe(true);
+    expect(isBlurry({ sharpness: 1, range: 100, light: 200 })).toBe(false);
+    expect(isBlurry({ sharpness: 1, range: 50, light: 60 })).toBe(false);
+    expect(isBlurry({ sharpness: 1.5, range: 125, light: 100 })).toBe(false);
   });
 });
 
@@ -98,18 +99,15 @@ describe('a site', () => {
   });
   afterEach(() => remove(dir));
 
-  test('lists the blurriest photos of each series first, then the others, also of drafts', async () => {
+  test('lists the blurriest photos of each series first, also of drafts', async () => {
     const { results, checked, warnings } = await checkPhotos(dir);
-    expect(results.map(({ file, reasons }) => ({ file, reasons }))).toEqual([
-      { file: `${X}/c.jpg`, reasons: ['too blurry'] }, { file: `${X}/b.jpg`, reasons: ['too blurry'] }, { file: `${X}/a.jpg`, reasons: ['too flat'] },
-      { file: `${Y}/e.jpg`, reasons: ['too blurry'] },
-    ]);
+    expect(results.map(({ file }) => file)).toEqual([`${X}/c.jpg`, `${X}/b.jpg`, `${Y}/e.jpg`]);
     expect({ checked, warnings }).toEqual({ checked: 5, warnings: [] });
   });
 
   test('a folder limits it to the series in it, or to the series it is in', async () => {
     expect(await named('content/portfolio')).toEqual([`${Y}/e.jpg`]);
-    expect(await named(`${X}/deeper`)).toEqual([`${X}/c.jpg`, `${X}/b.jpg`, `${X}/a.jpg`]);
+    expect(await named(`${X}/deeper`)).toEqual([`${X}/c.jpg`, `${X}/b.jpg`]);
     await expect(checkPhotos(dir, join(dir, 'content/2020'))).rejects.toThrow(/No series found/);
   });
 
@@ -151,7 +149,7 @@ describe('a site', () => {
     await addFiles(dir, { [`${X}/bad.jpg`]: 'not a photo' });
     const { results, checked, warnings } = await checkPhotos(dir, join(dir, X));
     expect(warnings).toEqual([expect.stringMatching(/anna-and-tom\/bad\.jpg: cannot be measured/)]);
-    expect([results.length, checked]).toEqual([3, 4]);
+    expect([results.length, checked]).toEqual([2, 4]);
   });
 
   test('changes nothing in the site, except its own file in .cache/', async () => {
@@ -163,18 +161,18 @@ describe('a site', () => {
     expect(after).toEqual(before);
   });
 
-  test('--html makes a page in .cache/, grouped by reason, the clearest cases first', async () => {
+  test('--html makes a page in .cache/, the blurriest first', async () => {
     await put(`${Y}/e.jpg`, 'softer');
     await addFiles(dir, { [`${X}/e #1 "x".jpg`]: {} });
-    await put(`${X}/e #1 "x".jpg`, 'white');
+    await put(`${X}/e #1 "x".jpg`, 'soft');
     const { stdout } = await promisify(execFile)(process.execPath, [join(import.meta.dirname, '../src/cli.ts'), 'check', dir, '--html']);
     const lines = stdout.trimEnd().split('\n');
-    expect(lines).toEqual([expect.stringMatching(/^5 of 6 photos/), expect.stringMatching(/^file:.*\/\.cache\/check\.html$/)]);
+    expect(lines).toEqual([expect.stringMatching(/^4 of 6 photos/), expect.stringMatching(/^file:.*\/\.cache\/check\.html$/)]);
     const page = await readFile(new URL(lines[1]!), 'utf8');
-    expect([...page.matchAll(/<h2>([^<]+)/g)].map((match) => match[1])).toEqual(["Maybe remove, because it's too blurry (3)", "Maybe remove, because it's too flat (1)", "Maybe remove, because it's overexposed (1)"]);
+    expect([...page.matchAll(/<h2>([^<]+)/g)].map((match) => match[1])).toEqual(["Maybe remove, because it's too blurry (4)"]);
     const links = [...page.matchAll(/<a href="([^"]+)" target="_blank"><img src="data:image\/webp;base64,[\w+/=]+"/g)].map((match) => match[1]!);
     expect(links.slice(0, 3).at(-1)).toBe(`../${X}/b.jpg`);
-    expect(links.slice(3)).toEqual([`../${X}/a.jpg`, `../${X}/e%20%231%20%22x%22.jpg`]);
+    expect(links.slice(3)).toEqual([`../${X}/e%20%231%20%22x%22.jpg`]);
     for (const link of links) expect((await readFile(new URL(link, lines[1]))).length).toBeGreaterThan(0);
     expect(page).toContain('e #1 &quot;x&quot;.jpg');
     // Nothing of it gets into the website.
@@ -182,37 +180,34 @@ describe('a site', () => {
     expect((await files(join(dir, 'public'))).filter((file) => file.includes('check'))).toEqual([]);
   });
 
-  test('a photo with two reasons is in both groups, and without photos the page says so', async () => {
-    const values = { sharpness: 1, range: 200, light: 255, white: 0.2 };
-    const page = async (results: Parameters<typeof writeReport>[2]) => readFile(await writeReport(dir, 'x', results), 'utf8');
-    const both = await page([{ file: `${X}/b.jpg`, reasons: ['too blurry', 'overexposed'], values }]);
-    expect(both).toMatch(/too blurry \(1\)[\s\S]*also overexposed[\s\S]*overexposed \(1\)[\s\S]*also too blurry/);
-    expect(both.match(/sharpness 1\.00 · white 20\.0% · range 200 · lightest 255/g)).toHaveLength(2);
-    expect(both).toMatch(/sharpness below 1\.8\.[\s\S]*white above 15%\./);
-    const worst = await readFile(await writeReport(dir, 'x', [{ file: `${X}/b.jpg`, reasons: ['too blurry', 'overexposed'], values }], 'worst'), 'utf8');
-    expect(worst).toMatch(/sharpness below 1\.5\.[\s\S]*white above 20%\./);
+  test('the page gives the sharpness and the limit, and without photos it says so', async () => {
+    const page = async (results: Parameters<typeof writeReport>[2], level?: Parameters<typeof writeReport>[3]) => readFile(await writeReport(dir, 'x', results, level), 'utf8');
+    const blurry = [{ file: `${X}/b.jpg`, values: { sharpness: 1, range: 200, light: 255 } }];
+    expect(await page(blurry)).toMatch(/sharpness below 1\.5\.[\s\S]*sharpness 1\.00/);
+    expect(await page(blurry, 'medium')).toContain('sharpness below 1.8.');
     expect(await page([])).toContain('Nothing to remove.');
   });
 
-  test('--level names more or fewer blurry and overexposed photos, without measuring again', async () => {
-    const at = { worst: { sharpness: 1.5, white: 0.2 }, medium: { sharpness: 1.8, white: 0.15 }, mild: { sharpness: 2, white: 0.1 } };
-    for (const [level, { sharpness, white }] of Object.entries(at) as [keyof typeof at, { sharpness: number; white: number }][]) {
-      expect(reasons({ sharpness, range: 200, light: 255, white }, level)).toEqual([]);
-      expect(reasons({ sharpness: sharpness - 0.01, range: 200, light: 255, white: white + 0.01 }, level)).toEqual(['too blurry', 'overexposed']);
-      expect(reasons({ sharpness: 3, range: 100, light: 200, white: 0 }, level)).toEqual(['too flat']);
-      expect(reasons({ sharpness: 3, range: 50, light: 60, white: 0 }, level)).toEqual(['too dark']);
+  test('--level names more or fewer photos, without measuring again', async () => {
+    await put(`${X}/b.jpg`, 'softish');
+    const at = { worst: 1.5, medium: 1.8, mild: 2 };
+    for (const [level, sharpness] of Object.entries(at) as [keyof typeof at, number][]) {
+      expect(isBlurry({ sharpness, range: 200, light: 255 }, level)).toBe(false);
+      expect(isBlurry({ sharpness: sharpness - 0.01, range: 200, light: 255 }, level)).toBe(true);
     }
     const names = async (level?: keyof typeof at) => {
       const { results, measured } = await checkPhotos(dir, join(dir, X), undefined, level);
       return { measured, names: results.map(({ file }) => file.split('/').at(-1)) };
     };
-    // b is blurry (about 1.55), c more so (about 1.2), and a is flat.
-    expect((await names()).names).toEqual(['c.jpg', 'b.jpg', 'a.jpg']);
-    expect(await names('worst')).toEqual({ measured: 0, names: ['c.jpg', 'a.jpg'] });
-    expect(await names('mild')).toEqual({ measured: 0, names: ['c.jpg', 'b.jpg', 'a.jpg'] });
+    // b is blurry (about 1.55), c more so (about 1.2).
+    expect((await names()).names).toEqual(['c.jpg']);
+    expect(await names('worst')).toEqual({ measured: 0, names: ['c.jpg'] });
+    expect(await names('medium')).toEqual({ measured: 0, names: ['c.jpg', 'b.jpg'] });
+    expect(await names('mild')).toEqual({ measured: 0, names: ['c.jpg', 'b.jpg'] });
 
     const cli = (...args: string[]) => promisify(execFile)(process.execPath, [join(import.meta.dirname, '../src/cli.ts'), ...args]);
-    expect((await cli('check', join(dir, X), '--level', 'worst')).stdout).toMatch(/^2 of 4 photos/m);
+    expect((await cli('check', join(dir, X), '--level', 'medium')).stdout).toMatch(/^2 of 4 photos/m);
+    expect((await cli('check', join(dir, X))).stdout).toMatch(/^1 of 4 photos/m);
     await expect(cli('check', dir, '--level', 'bad')).rejects.toMatchObject({ code: 1, stderr: '--level must be worst, medium, mild\n' });
     await expect(cli('build', dir, '--level', 'worst')).rejects.toMatchObject({ code: 1, stderr: '--level is only for check\n' });
   });
@@ -227,8 +222,7 @@ describe('a site', () => {
     expect(await cli(X)).toEqual([
       `${X}/c.jpg: maybe remove this photo, because it's too blurry`,
       `${X}/b.jpg: maybe remove this photo, because it's too blurry`,
-      `${X}/a.jpg: maybe remove this photo, because it's too flat`,
-      expect.stringMatching(/^3 of 4 photos may be better removed\. .*"check: false"/),
+      expect.stringMatching(/^2 of 4 photos may be better removed\. .*"check: false"/),
     ]);
     for (const file of ['a', 'b', 'c']) await rm(join(dir, X, `${file}.jpg`));
     expect(await cli(X)).toEqual(['1 photo checked, nothing to remove']);

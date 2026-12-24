@@ -4,7 +4,7 @@ import { createInterface } from 'node:readline/promises';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { build, type BuildResult } from './build.ts';
-import { checkPhotos, LEVELS, type Level } from './check.ts';
+import { checkPhotos, DEFAULT_LEVEL, LEVELS, type Level } from './check.ts';
 import { fix, planFix, type Cleaned } from './fix.ts';
 import { findSite, indexSeries } from './index.ts';
 import { askAnswers, createSite } from './init.ts';
@@ -19,7 +19,7 @@ const HELP = `Usage: portfoliosis <command> [folder] [options]
 Commands
   init     make a new site in this folder, by asking questions
   index    make or complete the index.md of every series, with a line for each photo
-  check    list photos that may be better removed: blurry, flat, dark or overexposed
+  check    list photos that may be better removed, because they are blurry
   fix      remove deleted photos from index.md, and build with all photos made again
   serve    show the site on this computer; follows every change
   build    make the website in public/
@@ -35,9 +35,9 @@ Options
   --out <folder>    output folder in the site folder (default: public)
   --port <number>   port for serve (default: 4000, or the next free one)
   --dry-run         for index and fix: show what it would do, and change nothing
-  --html            for check: show the photos on a page, grouped by reason, instead of a list
-  --level <level>   for check: how blurry or overexposed a photo must be to be named: worst, medium or mild
-                    (default: medium; mild names the most photos)
+  --html            for check: show the photos on a page instead of a list
+  --level <level>   for check: how blurry a photo must be to be named: worst, medium or mild
+                    (default: worst; mild names the most photos)
 `;
 
 const COMMANDS = ['init', 'index', 'check', 'fix', 'serve', 'build', 'push', 'deploy'];
@@ -106,7 +106,7 @@ async function runCheck(siteDir: string, folder: string, page: boolean, level: L
   const { show, finish } = showProgress(process.stderr);
   const { results, checked, warnings } = await checkPhotos(siteDir, folder, show, level).finally(() => finish(true));
   warn(warnings);
-  if (!page) for (const { file, reasons } of results) console.log(`${file}: maybe remove this photo, because it's ${reasons.join(' and ')}`);
+  if (!page) for (const { file } of results) console.log(`${file}: maybe remove this photo, because it's too blurry`);
   console.log(results.length
     ? `${results.length} of ${count(checked, 'photo')} may be better removed. To keep one, and not see it here again, set "check: false" for it in index.md.`
     : `${count(checked, 'photo')} checked, nothing to remove`);
@@ -211,7 +211,7 @@ async function main(): Promise<void> {
   if (values['dry-run'] && command !== 'index' && command !== 'fix') throw new SiteError('--dry-run is only for index and fix');
   if (values.html && command !== 'check') throw new SiteError('--html is only for check');
   if (values.level !== undefined && command !== 'check') throw new SiteError('--level is only for check');
-  const level = values.level ?? 'medium';
+  const level = values.level ?? DEFAULT_LEVEL;
   if (!Object.hasOwn(LEVELS, level)) throw new SiteError(`--level must be ${Object.keys(LEVELS).join(', ')}`);
   if (command === 'init') return runInit(folder);
 

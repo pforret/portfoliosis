@@ -120,7 +120,7 @@ test('the page has all cameras and lenses in order of first use, with links to t
     'Canon 50mm f/1.8 First photo: 4 March 2011 – Last photo: 3 February 2014 · 3 photos',
     'Sigma 50mm f/1.4 First photo: 4 May 2011 · 1 photo',
   ]);
-  expect(warnings).toEqual([expect.stringMatching(/^Gear: the lens "24\.0 - 70\.0 mm" of 2 photos with the Canon EOS 5D Mark III can be "Sigma 24-70mm f\/2\.8" or "Canon 24-70mm f\/2\.8".*"names:"/)]);
+  expect(warnings).toEqual([expect.stringMatching(/^Gear: the lens "24\.0 - 70\.0 mm" of 2 photos with the Canon EOS 5D Mark III can be "Sigma 24-70mm f\/2\.8" or "Canon 24-70mm f\/2\.8"[^]*\n  names:\n    24\.0 - 70\.0 mm: Sigma 24-70mm f\/2\.8$/)]);
   // From 2011 to 2014, with a gap of two years.
   const blocks = [...page.matchAll(/<div class="years" aria-hidden="true">(.*?)<\/div>/g)].map((match) => match[1]!.replace(/<i[^>]*><\/i>/g, 'x').replace(/<b><\/b>/g, '-'));
   expect(blocks).toEqual(['x---', '---x', 'x--x', 'x---']);

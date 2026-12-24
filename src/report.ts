@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import sharp from 'sharp';
-import { REASONS, type Checked, type Level, type Measured } from './check.ts';
+import { DEFAULT_LEVEL, LEVELS, type Checked, type Level } from './check.ts';
 import { pool } from './images.ts';
 import { html, raw, type Html } from './render/html.ts';
 
@@ -32,23 +32,20 @@ li:has(:checked) img { outline: 3px solid #e5484d; }
 .command pre { flex: 1 0 100%; box-sizing: border-box; max-height: 7.5em; margin: 0; padding: 8px 10px; overflow: auto; background: #0c0c0c; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
 `;
 
-/** Keeps the command at the bottom equal to the checked photos. A photo in two groups is checked in both, and named once. */
+/** Keeps the command at the bottom equal to the checked photos. */
 const SCRIPT = `
 const boxes = [...document.querySelectorAll('li input')];
 const [name, line, button, total] = ['input', 'pre', 'button', 'output'].map((tag) => document.querySelector('.command ' + tag));
 // In single quotes a shell changes nothing; a quote itself goes outside them.
 const quote = (path) => "'" + path.replaceAll("'", "'\\\\''") + "'";
 function update() {
-  const files = [...new Set(boxes.filter((box) => box.checked).map((box) => box.value))];
+  const files = boxes.filter((box) => box.checked).map((box) => box.value);
   line.textContent = [name.value.trim(), ...files.map(quote)].join(' ');
   total.textContent = files.length + (files.length === 1 ? ' photo' : ' photos') + ' checked';
   button.disabled = !files.length;
   button.textContent = 'Copy';
 }
-for (const box of boxes) box.addEventListener('change', () => {
-  for (const other of boxes) if (other.value === box.value) other.checked = box.checked;
-  update();
-});
+for (const box of boxes) box.addEventListener('change', update);
 name.addEventListener('input', update);
 button.addEventListener('click', () => {
   getSelection().selectAllChildren(line);
@@ -57,28 +54,23 @@ button.addEventListener('click', () => {
 update();
 `;
 
-/** The measured values, in the words of the limits. Range and lightest are of 255. */
-const describe = ({ sharpness, white, range, light }: Measured): string =>
-  `sharpness ${sharpness.toFixed(2)} · white ${(white * 100).toFixed(1)}% · range ${range} · lightest ${light}`;
-
 /**
- * Makes one page with the photos that may be better removed, grouped by reason, and returns its file.
+ * Makes one page with the photos that may be too blurry, the blurriest first, and returns its file.
  * In .cache/, because it is only for the owner; the photos are in the page itself.
  */
-export async function writeReport(siteDir: string, title: string, results: Checked[], level: Level = 'medium'): Promise<string> {
+export async function writeReport(siteDir: string, title: string, results: Checked[], level: Level = DEFAULT_LEVEL): Promise<string> {
   const pictures = new Map<string, string>();
   await pool(results, async ({ file }) => {
     const small = await sharp(join(siteDir, file)).autoOrient().resize({ width: EDGE, height: EDGE, fit: 'inside', withoutEnlargement: true }).webp({ quality: 80 }).toBuffer();
     pictures.set(file, `data:image/webp;base64,${small.toString('base64')}`);
   });
 
-  const groups = REASONS.map(({ name, limit, worst }) => ({ name, limit: limit(level), photos: results.filter(({ reasons }) => reasons.includes(name)).sort((a, b) => worst(a.values) - worst(b.values)) })).filter(({ photos }) => photos.length);
-  const photo = (name: string, { file, reasons, values }: Checked): Html => {
-    const others = reasons.filter((reason) => reason !== name);
+  const photos = [...results].sort((a, b) => a.values.sharpness - b.values.sharpness);
+  const photo = ({ file, values }: Checked): Html => {
     // From .cache/ to the original.
     const original = `../${file.split('/').map(encodeURIComponent).join('/')}`;
     return html`
-<li><a href="${original}" target="_blank"><img src="${pictures.get(file)}" alt="" loading="lazy"></a><label><input type="checkbox" value="${resolve(siteDir, file)}" autocomplete="off"><span>${file}<br><small>${describe(values)}</small>${others.length > 0 && html`<br><small>also ${others.join(' and ')}</small>`}</span></label></li>`;
+<li><a href="${original}" target="_blank"><img src="${pictures.get(file)}" alt="" loading="lazy"></a><label><input type="checkbox" value="${resolve(siteDir, file)}" autocomplete="off"><span>${file}<br><small>sharpness ${values.sharpness.toFixed(2)}</small></span></label></li>`;
   };
   const page = html`<html lang="en">
 <head>
@@ -89,14 +81,14 @@ export async function writeReport(siteDir: string, title: string, results: Check
 </head>
 <body>
 <h1>${title}</h1>
-${groups.length ? html`<p>Click on a photo for the original. Check the photos that you want to remove, and copy the command at the bottom to a terminal. To keep one, and not see it here again, set "check: false" for it in the index.md of its folder.</p>` : html`<p>Nothing to remove.</p>`}
-${groups.map(({ name, limit, photos }) => html`<section>
-<h2>Maybe remove, because it's ${name} (${photos.length})</h2>
-<p>Named here: ${limit}. The clearest cases first.</p>
-<ul>${photos.map((item) => photo(name, item))}
+${photos.length ? html`<p>Click on a photo for the original. Check the photos that you want to remove, and copy the command at the bottom to a terminal. To keep one, and not see it here again, set "check: false" for it in the index.md of its folder.</p>` : html`<p>Nothing to remove.</p>`}
+${photos.length > 0 && html`<section>
+<h2>Maybe remove, because it's too blurry (${photos.length})</h2>
+<p>Named here: sharpness below ${LEVELS[level]}. The blurriest first.</p>
+<ul>${photos.map(photo)}
 </ul>
 </section>
-`)}${groups.length > 0 && html`<div class="command">
+`}${photos.length > 0 && html`<div class="command">
 <label>Command <input value="rm" size="12" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
 <button type="button" disabled>Copy</button>
 <output></output>

@@ -90,23 +90,25 @@ npx portfoliosis index --dry-run
 npx portfoliosis fix --dry-run     # or: npm run fix -- --dry-run
 ```
 
-`check` helps you to select. It names the photos that may be too blurry, flat, dark or overexposed, the blurriest of each
+`check` helps you to select. It names the photos that may be too blurry, the blurriest of each
 series first, and never changes or removes anything. It is advice: it does not know what a photo is about, so expect soft photos
-that you want to keep, and blur that it misses, such as moving hands in a sharp photo. Grain does not count as sharpness. Set
+that you want to keep, and blur that it misses, such as moving hands in a sharp photo. Grain does not count as sharpness.
+Very dark, bright or flat photos are your choice: they are never named for that, and dark and flat ones not for blur either,
+because it cannot be measured there. Set
 `check: false` in `index.md` for a photo or a series that you want to keep, and it is not named again.
 
-`--level` sets how blurry or overexposed a photo must be to be named; it does not change what is too flat or too dark:
+`--level` sets how blurry a photo must be to be named:
 
 ```bash
-npx portfoliosis check --level worst     # only the clearest cases
-npx portfoliosis check                   # also the medium ones, the same as --level medium
-npx portfoliosis check --level mild      # also photos that are only a bit soft or bright
+npx portfoliosis check                   # only the clearest cases, the same as --level worst
+npx portfoliosis check --level medium    # also the medium ones
+npx portfoliosis check --level mild      # also photos that are only a bit soft
 ```
 
 Photos are measured once, so trying another level takes no time.
 
-`npx portfoliosis check --html` shows them on a page instead of in a list, grouped by reason, the clearest cases first, with the
-measured values of each photo and the limit of each group. It prints
+`npx portfoliosis check --html` shows them on a page instead of in a list, the blurriest first, with the
+measured sharpness of each photo and the limit. It prints
 the address to open in your browser. The page is in `.cache/`, is never published, and is replaced the next time.
 Check the photos that you want to remove, and the page makes the command for it, to paste in a terminal: `rm` with all their files,
 or another command that you type there. The page itself removes nothing.

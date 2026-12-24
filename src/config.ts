@@ -192,7 +192,12 @@ function readGear(value: unknown, where: string, warnings: string[]): GearSettin
   }
   const read = fieldReader(value, `${where}: gear`);
   for (const key of read.unknownKeys(['cameras', 'lenses', 'names'])) warnings.push(`${where}: unknown setting "gear.${key}"`);
-  const names = (key: string) => new Map(Object.entries(read.map(key)).map(([stored, name]): [string, string | false] => {
+  const lines = (key: string): Fields => {
+    const data = value[key];
+    if (data !== undefined && data !== null && !isObject(data)) throw new SiteError(`${where}: "gear.${key}" must have lines such as "name in the photo: name to show", without a "- " before them and without quotes around the whole line`);
+    return read.map(key);
+  };
+  const names = (key: string) => new Map(Object.entries(lines(key)).map(([stored, name]): [string, string | false] => {
     if (name === false || String(name).toLowerCase() === 'off') return [stored.toLowerCase(), false];
     if ((typeof name !== 'string' && typeof name !== 'number') || name === '') throw new SiteError(`${where}: "gear.${key}" needs a name after "${stored}:", or off`);
     return [stored.toLowerCase(), String(name).trim()];

@@ -36,6 +36,8 @@ test.each([
   ['gear: { lenses: [Canon 50mm] }', /"Canon 50mm"; write a lens with its mm and f-number/],
   ['gear: { lenses: [Canon f/1.8] }', /write a lens with its mm/],
   ['gear: { names: { 50mm: } }', /"gear.names" needs a name after "50mm:", or off/],
+  ['gear:\n  names:\n    - "24.0 - 70.0 mm: Canon 24-70mm f/2.8"', /"gear.names" must have lines such as .* without a "- "/],
+  ['gear: { cameras: [x] }', /"gear.cameras" must have lines/],
   ['aiTraining: maybe', /"aiTraining" must be on or off/],
 ])('%s is refused', async (text, message) => {
   await expect(load(text)).rejects.toThrow(message);

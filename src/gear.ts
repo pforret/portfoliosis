@@ -209,6 +209,6 @@ function warnUnclear(photos: RawGear[], found: Found[], warnings: string[]): voi
   });
   for (const { stored, camera, among, total } of unclear.values()) {
     const names = [...among];
-    warnings.push(`Gear: the lens "${stored}" of ${count(total, 'photo')}${camera ? ` with the ${camera}` : ''} can be ${names.map((name) => `"${name}"`).join(' or ')}, so it is not counted. If it is always the same one, add it under "gear:" and "names:" in site.yml, such as "${stored}: ${names[0]}"`);
+    warnings.push(`Gear: the lens "${stored}" of ${count(total, 'photo')}${camera ? ` with the ${camera}` : ''} can be ${names.map((name) => `"${name}"`).join(' or ')}, so it is not counted. If it is always the same one, add this under "gear:" in site.yml, with the right lens:\n  names:\n    ${stored}: ${names[0]}`);
   }
 }

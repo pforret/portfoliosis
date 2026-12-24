@@ -10,6 +10,7 @@ import { fieldReader, parseFrontMatter, type Fields } from './text.ts';
 /**
  * Chosen with 233 real photos. They belong to exactly the numbers that measure() gives: after a change there,
  * choose them again. Sharpness is an order more than a verdict, so soft photos that are fine are named too.
+ * Below these limits a photo is dark or flat: a choice of the photographer, so no reason to name it.
  */
 const LIMITS = {
   /** Between the darkest and the lightest 1%, of 255. */
@@ -18,13 +19,14 @@ const LIMITS = {
   light: 100,
 };
 
-/** How bad a photo must be: sharpness below this (lower is blurrier), or more than this part of it pure white. */
+/** How blurry a photo must be: sharpness below this (lower is blurrier). */
 export const LEVELS = {
-  worst: { sharpness: 1.5, white: 0.2 },
-  medium: { sharpness: 1.8, white: 0.15 },
-  mild: { sharpness: 2, white: 0.1 },
+  worst: 1.5,
+  medium: 1.8,
+  mild: 2,
 };
 export type Level = keyof typeof LEVELS;
+export const DEFAULT_LEVEL: Level = 'worst';
 
 /** Raise this when measure() changes, so that all photos are measured again. */
 const VERSION = 1;
@@ -36,15 +38,15 @@ const EDGE = 1200;
 const WINDOW = 16;
 
 /** `sharpness` is how steep the clearest edges are; `light` is the lightest 1%. */
-export type Measured = { sharpness: number; range: number; light: number; white: number };
+export type Measured = { sharpness: number; range: number; light: number };
 type Cached = Measured & { size: number; changed: number };
-export type Checked = { file: string; reasons: string[]; values: Measured };
+export type Checked = { file: string; values: Measured };
 
 /**
- * Measures the photos in or below `folder`, also those of drafts, and gives the ones that may be better removed.
+ * Measures the photos in or below `folder`, also those of drafts, and gives the ones that may be too blurry.
  * Only .cache/ is written.
  */
-export async function checkPhotos(siteDir: string, folder = siteDir, progress?: (progress: Progress) => void, level: Level = 'medium'): Promise<{ results: Checked[]; checked: number; measured: number; warnings: string[] }> {
+export async function checkPhotos(siteDir: string, folder = siteDir, progress?: (progress: Progress) => void, level: Level = DEFAULT_LEVEL): Promise<{ results: Checked[]; checked: number; measured: number; warnings: string[] }> {
   const warnings: string[] = [];
   const series: string[][] = [];
   const present = new Set<string>();
@@ -92,12 +94,9 @@ export async function checkPhotos(siteDir: string, folder = siteDir, progress?: 
     chosen
       .map((file) => ({ file, values: cache.get(file) }))
       .filter((photo): photo is { file: string; values: Cached } => photo.values !== undefined)
-      .map(({ file, values: { sharpness, range, light, white } }) => ({ file, values: { sharpness, range, light, white } }))
-      .map(({ file, values }) => ({ file, reasons: reasons(values, level), values, blur: isBlurry(values, level) ? values.sharpness : Infinity }))
-      .filter((photo) => photo.reasons.length)
-      // Blurriest first, then the others in their own order.
-      .sort((a, b) => (a.blur === b.blur ? 0 : a.blur - b.blur))
-      .map(({ file, reasons, values }) => ({ file, reasons, values })),
+      .map(({ file, values: { sharpness, range, light } }) => ({ file, values: { sharpness, range, light } }))
+      .filter(({ values }) => isBlurry(values, level))
+      .sort((a, b) => a.values.sharpness - b.values.sharpness),
   );
   return { results, checked: files.filter((file) => cache.has(file)).length, measured, warnings };
 }
@@ -119,23 +118,11 @@ async function readSeries(siteDir: string, dir: string): Promise<{ photos: strin
   return { photos: names.map(path), chosen: chosen.map(path) };
 }
 
-const isDark = ({ light }: Measured) => light < LIMITS.light;
-const isFlat = (values: Measured) => !isDark(values) && values.range < LIMITS.range;
 /** Edges of a dark or flat photo are always weak, so there they say nothing about blur. */
-const isBlurry = (values: Measured, level: Level) => !isDark(values) && !isFlat(values) && values.sharpness < LEVELS[level].sharpness;
+export const isBlurry = ({ sharpness, range, light }: Measured, level: Level = DEFAULT_LEVEL): boolean =>
+  light >= LIMITS.light && range >= LIMITS.range && sharpness < LEVELS[level];
 
-/** Names follow "because it's"; `limit` says when it applies; `worst` is lowest for the clearest case. */
-export const REASONS: { name: string; limit: (level: Level) => string; applies: (values: Measured, level: Level) => boolean; worst: (values: Measured) => number }[] = [
-  { name: 'too blurry', limit: (level) => `sharpness below ${LEVELS[level].sharpness}`, applies: isBlurry, worst: ({ sharpness }) => sharpness },
-  { name: 'too flat', limit: () => `range below ${LIMITS.range}`, applies: isFlat, worst: ({ range }) => range },
-  { name: 'too dark', limit: () => `lightest below ${LIMITS.light}`, applies: isDark, worst: ({ light }) => light },
-  { name: 'overexposed', limit: (level) => `white above ${LEVELS[level].white * 100}%`, applies: ({ white }, level) => white > LEVELS[level].white, worst: ({ white }) => -white },
-];
-
-/** Why a photo may be better removed; empty when it is fine. */
-export const reasons = (values: Measured, level: Level = 'medium'): string[] => REASONS.filter(({ applies }) => applies(values, level)).map(({ name }) => name);
-
-/** Values by the path of the photo in the site, not reasons, so that other limits need no new measuring. */
+/** Values by the path of the photo in the site, not a verdict, so that other limits need no new measuring. */
 async function readCache(cacheDir: string): Promise<Map<string, Cached>> {
   try {
     const data = JSON.parse(await readFile(join(cacheDir, CACHE), 'utf8')) as { version: number; photos: Record<string, Cached> };
@@ -159,17 +146,15 @@ export async function measure(source: string | Buffer): Promise<Measured> {
   const total = width * height;
   const grey = Buffer.alloc(total);
   const counts = new Uint32Array(256);
-  let white = 0;
   for (let i = 0; i < total; i++) {
     const [r, g, b] = [rgb[3 * i]!, rgb[3 * i + 1]!, rgb[3 * i + 2]!];
     grey[i] = Math.round(0.299 * r + 0.587 * g + 0.114 * b);
     counts[grey[i]!]!++;
-    if (Math.min(r, g, b) >= 253) white++;
   }
   // Grain is finer than this blur, so it does not count as detail.
   const smooth = await sharp(grey, { raw: { width, height, channels: 1 } }).blur(1.6).extractChannel(0).raw().toBuffer();
   const light = rank(counts, total, 0.99);
-  return { sharpness: sharpness(smooth, width, height), range: light - rank(counts, total, 0.01), light, white: white / total };
+  return { sharpness: sharpness(smooth, width, height), range: light - rank(counts, total, 0.01), light };
 }
 
 /** How steep the clearest edges are, both as they are and compared with the contrast around them. */
