@@ -218,3 +218,15 @@ test('the watermark can be off for an event or a photo, and the photo wins', asy
   expect(await unmarked('photos: { a.jpg: { watermark: false } }')).toEqual(['a.jpg']);
   expect(await unmarked('watermark: false\nphotos: { a.jpg: { watermark: true } }')).toEqual(['b.jpg']);
 });
+
+test.each([
+  ['location: Buenos Aires\ncountry: Argentina', 'Buenos Aires, Argentina'],
+  ['country: Argentina', 'Argentina'],
+  ['location: Buenos Aires\ncountry:', 'Buenos Aires'],
+  ['location: Buenos Aires, argentina\ncountry: Argentina', 'Buenos Aires, argentina'],
+  ['location: Luxembourg\ncountry: Luxembourg', 'Luxembourg'],
+])('the place of an event: %j', async (settings, expected) => {
+  const { event, warnings } = await scan(await site({ 'content/2011/milonga/a.jpg': {}, 'content/2011/milonga/index.md': `---\n${settings}\n---\n` }));
+  expect(event!.location).toBe(expected);
+  expect(warnings).toEqual([]);
+});

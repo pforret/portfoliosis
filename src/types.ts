@@ -61,6 +61,8 @@ export type Config = {
   head: string;
   /** Shows camera, lens and exposure on the photo pages. */
   metadata: boolean;
+  /** Lets crawlers in that collect for training AI models. */
+  aiTraining: boolean;
   images: { widths: number[]; quality: number };
   slideshow: Slideshow;
   watermark?: Watermark;
@@ -107,6 +109,7 @@ export type Event = {
   date: LocalDate;
   /** False when only the year folder is known. */
   exactDate: boolean;
+  /** With the country, when index.md has one. */
   location?: string;
   description?: string;
   body: string;

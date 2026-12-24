@@ -4,7 +4,7 @@ import sharp from 'sharp';
 import { fieldReader, parseYaml, type Fields } from './text.ts';
 import { POSITIONS, SiteError, SPACINGS, TRANSITIONS, type Analytics, type ColourName, type Config, type Link, type Slideshow, type SocialLink, type Theme, type Watermark } from './types.ts';
 
-const KEYS = ['title', 'description', 'author', 'lang', 'baseUrl', 'theme', 'nav', 'footer', 'social', 'analytics', 'head', 'metadata', 'images', 'slideshow', 'watermark'];
+const KEYS = ['title', 'description', 'author', 'lang', 'baseUrl', 'theme', 'nav', 'footer', 'social', 'analytics', 'head', 'metadata', 'aiTraining', 'images', 'slideshow', 'watermark'];
 const COLOURS: ColourName[] = ['accent', 'background', 'text', 'quiet', 'line'];
 const MAX_EDGE = 2400;
 
@@ -215,6 +215,7 @@ export async function loadConfig(siteDir: string, file = 'site.yml'): Promise<{ 
       ...(analytics && { analytics }),
       head: read.text('head') ?? '',
       metadata: readSwitch(data.metadata, 'metadata', file),
+      aiTraining: readSwitch(data.aiTraining, 'aiTraining', file),
       images: { widths: [...new Set(widths as number[])].sort((a, b) => a - b), quality },
       slideshow: readSlideshow(read.map('slideshow'), file, warnings),
       ...(watermark && { watermark }),

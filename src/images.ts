@@ -74,7 +74,7 @@ export async function makeImages(source: string, cacheDir: string, options: Imag
   }
 }
 
-/** Removes all photos from the cache, also half-made and unused ones. Fonts, the preview of `serve` and the files of `check` stay. */
+/** Removes all photos from the cache, also half-made and unused ones. Fonts, the preview of `serve` and the files of `check` stay; fix() removes the page of `check` itself. */
 export async function clearImages(cacheDir: string): Promise<void> {
   const entries = await readdir(cacheDir, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
     if (error.code === 'ENOENT') return [];

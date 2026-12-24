@@ -59,6 +59,7 @@ async function newIndex(dir: string, name: string, photos: string[], title = tit
 ${stringify({ title }).trimEnd()}
 ${date ? `date: ${date}` : '# date: 2026-01-31'}
 # location:
+# country:
 # description:
 # cover: ${basename(photos[0]!).replace(/[\r\n]/g, '')}
 # An empty caption uses the description stored in the photo. Also possible: title, alt, featured, hidden.

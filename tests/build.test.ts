@@ -53,7 +53,7 @@ describe('a complete site', () => {
     const pages = (await files(join(dir, 'public'))).filter((file) => !file.includes('/img/') && !file.startsWith('assets/'));
     const other = photoId('a.jpg');
     expect(pages).toEqual([
-      '.portfoliosis', '404.html', 'about/index.html', 'favicon.svg', 'feed.xml', 'index.html',
+      '.portfoliosis', '404.html', 'about/index.html', 'favicon.svg', 'feed.xml', 'index.html', 'llms.txt', 'robots.txt',
       'portfolio/2018/index.html', `portfolio/2018/other/${other}.html`, 'portfolio/2018/other/index.html',
       ...[A, B, C].map((id) => `${OUT}/${id}.html`), `${OUT}/index.html`,
       'portfolio/2019/index.html', 'portfolio/index.html', 'sitemap.xml',

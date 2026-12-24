@@ -1,7 +1,8 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { build, readSite, type BuildOptions, type BuildResult } from './build.ts';
 import { chooseSeries, removePhotos } from './index.ts';
+import { REPORT } from './report.ts';
 import { IMAGE, list } from './scan.ts';
 import { fieldReader, parseFrontMatter } from './text.ts';
 import { SiteError } from './types.ts';
@@ -20,7 +21,10 @@ export async function fix(siteDir: string, { folder = siteDir, cleaned, ...optio
   const { results, texts } = await clean(siteDir, folder);
   for (const [path, text] of texts) await writeFile(path, text);
   cleaned?.(results);
-  return build(siteDir, { ...options, fresh: true });
+  const result = await build(siteDir, { ...options, fresh: true });
+  // It has small copies of the photos in it, also of the deleted ones.
+  await rm(join(siteDir, REPORT), { force: true });
+  return result;
 }
 
 /** What fix() would do, without writing anything; `photos` are the ones that would be made again. */

@@ -10,7 +10,7 @@ export const IMAGE = /\.(jpe?g|png|tiff?|webp)$/i;
 const YEAR = /^\d{4}$/;
 /** In content/, but copied to the root of the website as it is. */
 export const STATIC = 'static';
-const EVENT_KEYS = ['title', 'date', 'location', 'description', 'cover', 'sort', 'draft', 'watermark', 'check', 'photos'];
+const EVENT_KEYS = ['title', 'date', 'location', 'country', 'description', 'cover', 'sort', 'draft', 'watermark', 'check', 'photos'];
 const PHOTO_KEYS = ['title', 'caption', 'alt', 'id', 'date', 'hidden', 'featured', 'watermark', 'check'];
 const CROCKFORD = '0123456789abcdefghjkmnpqrstvwxyz';
 
@@ -131,6 +131,13 @@ function buildPhotos(draft: Draft, metadata: Map<string, PhotoMeta>): Photo[] {
   });
 }
 
+/** `Buenos Aires, Argentina`; a location that ends with the country already stays as it is. */
+function placeName(location?: string, country?: string): string | undefined {
+  if (!location || !country) return location ?? country;
+  const last = location.split(',').at(-1)!.trim();
+  return last.toLowerCase() === country.toLowerCase() ? location : `${location}, ${country}`;
+}
+
 function buildEvent(draft: Draft, metadata: Map<string, PhotoMeta>): Event {
   const where = `${draft.where}/index.md`;
   const read = fieldReader(draft.data, where);
@@ -151,7 +158,7 @@ function buildEvent(draft: Draft, metadata: Map<string, PhotoMeta>): Event {
   const cover = coverName ? photos.find((photo) => photo.file.toLowerCase() === coverName.toLowerCase()) : photos[0];
   if (!cover) throw new SiteError(`${where}: cover "${coverName}" is not a visible photo in this folder`);
 
-  const [location, description] = [read.text('location'), read.text('description')];
+  const [location, description] = [placeName(read.text('location'), read.text('country')), read.text('description')];
   return {
     slug: draft.slug,
     year: draft.year,

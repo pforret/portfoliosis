@@ -5,6 +5,9 @@ import { REASONS, type Checked, type Level, type Measured } from './check.ts';
 import { pool } from './images.ts';
 import { html, raw, type Html } from './render/html.ts';
 
+/** The page of `check --html`, in the site folder. */
+export const REPORT = join('.cache', 'check.html');
+
 /** Large enough to judge a photo on a sharp screen; a click opens the original. */
 const EDGE = 900;
 
@@ -103,7 +106,7 @@ ${groups.map(({ name, limit, photos }) => html`<section>
 `}</body>
 </html>
 `;
-  const file = join(siteDir, '.cache', 'check.html');
+  const file = join(siteDir, REPORT);
   await mkdir(join(siteDir, '.cache'), { recursive: true });
   await writeFile(file, `<!doctype html>\n${page}`);
   return file;

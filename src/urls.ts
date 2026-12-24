@@ -23,6 +23,9 @@ const folder = (section: string) => (section ? `/${section}/` : '/');
 export const paths = {
   home: '/',
   feed: '/feed.xml',
+  sitemap: '/sitemap.xml',
+  robots: '/robots.txt',
+  llms: '/llms.txt',
   section: (section: Pick<Section, 'slug'>) => folder(section.slug || ALL),
   year: (section: string, year: string) => `${folder(section)}${year}/`,
   event: (event: Event) => `${folder(event.section)}${event.year}/${event.slug}/`,

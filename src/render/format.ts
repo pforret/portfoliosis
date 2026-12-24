@@ -14,6 +14,12 @@ export const showDateTime = (date: LocalDate, lang: string): string =>
 
 export const eventDate = (event: Event, lang: string): string => (event.exactDate ? showDate(event.date, lang) : event.year);
 
+export const count = (total: number, one: string): string => `${total} ${one}${total === 1 ? '' : 's'}`;
+
+/** `Brussels · 15 March 2019 · 24 photos` */
+export const facts = (event: Event, lang: string): string =>
+  [event.location, eventDate(event, lang), count(event.photos.length, 'photo')].filter(Boolean).join(' · ');
+
 /** Renders the user's Markdown; links such as /about/ get the base path of the site. */
 export function markdown(text: string, urls: Urls, { inline = false } = {}): Html {
   const marked = new Marked({

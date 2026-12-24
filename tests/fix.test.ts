@@ -65,7 +65,7 @@ test('removes deleted photos and the cover, and makes every photo again', async 
   expect(await photos()).toEqual(before);
 });
 
-test('clears photos from the cache, damaged and unused ones too, and nothing else', async () => {
+test('clears photos from the cache, damaged and unused ones too, and the page of check, but nothing else', async () => {
   await fix(dir);
   const cache = join(dir, '.cache');
   const isPhoto = (name: string) => /^[0-9a-f]{24}$/.test(name);
@@ -73,7 +73,7 @@ test('clears photos from the cache, damaged and unused ones too, and nothing els
   expect(names).toHaveLength(2);
   const good = await state(join(dir, 'public'));
   for (const name of names) await writeFile(join(cache, name, '100.webp'), 'damaged');
-  await addFiles(dir, { [`.cache/${'0'.repeat(24)}/images.json`]: '{}', '.cache/tmp-abc/100.webp': 'x', '.cache/preview/index.html': 'x', '.cache/check.json': 'x', '.cache/fonts/mine.ttf': 'x' });
+  await addFiles(dir, { [`.cache/${'0'.repeat(24)}/images.json`]: '{}', '.cache/tmp-abc/100.webp': 'x', '.cache/preview/index.html': 'x', '.cache/check.json': 'x', '.cache/check.html': 'x', '.cache/fonts/mine.ttf': 'x' });
   await build(dir);
   expect(await state(join(dir, 'public'))).not.toEqual(good);
 
@@ -81,6 +81,8 @@ test('clears photos from the cache, damaged and unused ones too, and nothing els
   expect(await state(join(dir, 'public'))).toEqual(good);
   expect((await readdir(cache)).filter((name) => isPhoto(name) || name.startsWith('tmp-')).sort()).toEqual(names.sort());
   for (const file of ['preview/index.html', 'check.json', 'fonts/mine.ttf']) expect(await readFile(join(cache, file), 'utf8')).toBe('x');
+  // The page of check has deleted photos in it.
+  expect(await readdir(cache)).not.toContain('check.html');
 });
 
 test('a mistake in site.yml does not cost the cache', async () => {

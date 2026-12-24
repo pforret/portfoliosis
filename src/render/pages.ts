@@ -1,6 +1,6 @@
 import type { Event, ImageSet, Page, Photo, Section, Shown, Variant } from '../types.ts';
 import { paths } from '../urls.ts';
-import { altText, eventDate, featuredPhotos, markdown, newestFirst, showDateTime, summary } from './format.ts';
+import { altText, eventDate, facts, featuredPhotos, markdown, newestFirst, showDateTime, summary } from './format.ts';
 import { html, raw, type Html } from './html.ts';
 import { layout, type Context, type Script } from './layout.ts';
 
@@ -66,7 +66,6 @@ function eventGrid(context: Context, events: Event[], level: 'h2' | 'h3', eager:
 }
 
 const place = ({ site }: Context, event: Event) => [event.location, eventDate(event, site.config.lang)].filter(Boolean).join(' · ');
-const count = (total: number, one: string) => `${total} ${one}${total === 1 ? '' : 's'}`;
 
 /** Only the first photo loads with the page; banner.js fetches the others when it needs them. */
 function banner(context: Context, events: Event[]): Html {
@@ -128,13 +127,13 @@ ${eventGrid(context, events, 'h2', true)}`,
 
 export function eventPage(context: Context, section: Section, event: Event): string {
   const { urls, site } = context;
-  const facts = [event.location, eventDate(event, site.config.lang), count(event.photos.length, 'photo')].filter(Boolean).join(' · ');
+  const known = facts(event, site.config.lang);
   return layout(
     context,
-    { path: paths.event(event), title: event.title, description: event.description ?? (summary(event.body) || facts), section: paths.section(section), image: { event, photo: event.cover }, script: 'gallery', fade: true, ...(event.photos.slice(0, EXPECT).includes(event.cover) && { expect: 'cover' }) },
+    { path: paths.event(event), title: event.title, description: event.description ?? (summary(event.body) || known), section: paths.section(section), image: { event, photo: event.cover }, script: 'gallery', fade: true, ...(event.photos.slice(0, EXPECT).includes(event.cover) && { expect: 'cover' }) },
     html`<div class="heading"><p class="trail"><a href="${urls.path(paths.section(section))}">${section.title}</a> / <a href="${urls.path(paths.year(section.slug, event.year))}">${event.year}</a></p>
 <h1>${event.title}</h1>
-<p class="facts">${facts}</p>
+<p class="facts">${known}</p>
 ${event.body && html`<div class="prose">${markdown(event.body, urls)}</div>`}</div>
 ${photoGrid(context, event.photos.map((photo) => ({ event, photo })), true, event.cover)}`,
   );

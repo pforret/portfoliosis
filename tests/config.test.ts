@@ -28,8 +28,15 @@ test.each([
   ['slideshow: { banner: 2.5 }', /whole number/],
   ['metadata: yes please', /"metadata" must be on or off/],
   ['metadata: { lens: true }', /"metadata" must be on or off/],
+  ['aiTraining: maybe', /"aiTraining" must be on or off/],
 ])('%s is refused', async (text, message) => {
   await expect(load(text)).rejects.toThrow(message);
+});
+
+test.each([['', false], ['aiTraining: off', false], ['aiTraining: false', false], ['aiTraining: on', true], ['aiTraining: true', true]])('AI training: "%s" → %s', async (text, expected) => {
+  const { config, warnings } = await load(text);
+  expect(config.aiTraining).toBe(expected);
+  expect(warnings).toEqual([]);
 });
 
 test.each([['', false], ['metadata:', false], ['metadata: off', false], ['metadata: false', false], ['metadata: on', true], ['metadata: On', true], ['metadata: true', true]])('camera data: "%s" → %s', async (text, expected) => {

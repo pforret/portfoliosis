@@ -76,9 +76,10 @@ They work in the folder of the site and in every folder inside it, or on another
 Inside a series, `index` and `check` only do that series.
 
 `fix` is for after you delete photos, or when an image looks wrong. It removes the photos that are no longer there from every
-`index.md`, with their captions, and also a `cover:` that is gone. Then it builds the website with all images made again, so on a
-large site it takes a while. It names every photo that it removes or makes, and never touches the photos themselves. In a series without any
-photo left, `index.md` stays as it is. Inside a series, only that `index.md` is cleaned, but all images are made again.
+`index.md`, with their captions, and also a `cover:` that is gone. Then it builds the website with all images made again, so
+on a large site it takes a while. It names every photo that it removes or makes, and never touches the photos themselves. It
+also removes the page of `check --html`, which still shows deleted photos. In a series without any photo left, `index.md`
+stays as it is. Inside a series, only that `index.md` is cleaned, but all images are made again.
 
 With `--dry-run`, `index` and `fix` show what they would do, without changing anything:
 
@@ -210,6 +211,7 @@ head: |                        # your own HTML for every page, such as another a
   <meta name="google-site-verification" content="...">
 
 metadata: off                  # on shows camera, lens and exposure on the page of each photo
+aiTraining: off                # on lets crawlers in that collect for training AI models, see below
 
 images:
   widths: [400, 800, 1600, 2400]
@@ -245,6 +247,10 @@ watermark:                     # default: none
   `{year}` is the year of the photo, or of the series for a photo without a date. The text is at least 12px high, and gets
   smaller when it would not fit. Set `watermark: false` in `index.md` to leave it out for a series or a photo. A change makes
   all photos again, so git keeps another copy of each, and visitors may see the old photos until their browser fetches new ones.
+- **AI training**: `robots.txt` asks the crawlers of OpenAI, Anthropic, Google, Apple, Meta and Common Crawl that collect
+  for training to stay away, unless you set `aiTraining: on`. It is a request, not a lock. Search engines and the answers of
+  chatbots can still find, show and link to your site. At Google it also covers answers in its AI products outside Search; the AI
+  answers in Google Search can only be turned off in Google Search Console.
 - **Analytics** only runs on the address in `baseUrl`, so your own preview is not counted. Google
   Analytics sets cookies; there is no consent banner.
 
@@ -254,7 +260,8 @@ watermark:                     # default: none
 ---
 title: Winter in the Alps            # default: the folder name
 date: 2019-03-15                     # default: date of the first photo
-location: Chamonix, France
+location: Chamonix
+country: France                      # shown after the location: "Chamonix, France"
 description: For search engines and link previews
 cover: IMG_20190315_181005.jpg       # default: the first photo
 sort: date                           # or name
@@ -320,6 +327,10 @@ To turn it off, put this in the style sheet of your site (`theme.css` in `site.y
 ## Good to know
 
 - **RSS**: `/feed.xml` has the 20 newest events, by the date of the event.
+- **Search engines and chatbots**: `/sitemap.xml` lists all pages, `/robots.txt` points to it, and `/llms.txt` sums up the site
+  for chatbots. What helps most is text: write a `description`, or a few sentences, in the `index.md` of each series. A
+  `robots.txt` or `llms.txt` of your own in `content/static/` is used instead; `aiTraining` then does nothing. A site below a path, such
+  as `https://user.github.io/repo/`, gets no `robots.txt`, because crawlers only read it at the root of a domain.
 
 - **Photo URLs** such as `.../ag6u4` are made from the filename. Adding, removing or exporting photos
   again does not change them; renaming a file does, unless you set `id`.
