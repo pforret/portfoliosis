@@ -1,4 +1,5 @@
 import type { Photo, Event, Site } from '../types.ts';
+import { titleCase } from '../text.ts';
 import { paths, type Urls } from '../urls.ts';
 import { markdown } from './format.ts';
 import { html, raw, type Html } from './html.ts';
@@ -10,6 +11,8 @@ export type Context = {
   scriptPaths: { gallery: string; banner: string };
   /** Folder with the files of PhotoSwipe. */
   lightbox: string;
+  /** Folder with the flags of the countries on this site. */
+  flags: string;
   /** Font files that every page needs at once. */
   preload: string[];
   /** SVG code of the icons, by the name used in site.yml. */
@@ -126,7 +129,8 @@ ${main}
 </main>
 <footer class="site">
 <p>${markdown(config.footer.replaceAll('{year}', String(new Date().getFullYear())), urls, { inline: true })}</p>
-${config.social.length > 0 && html`<ul class="social">${config.social.map((item) => {
+${site.inventory.length > 0 && html`<nav aria-label="Browse">${site.inventory.map(({ kind }) => html`<a href="${urls.path(paths.inventory(kind))}"${raw(paths.inventory(kind) === page.section ? ' aria-current="true"' : '')}>${titleCase(kind)}</a>`)}</nav>
+`}${config.social.length > 0 && html`<ul class="social">${config.social.map((item) => {
   const icon = item.icon && icons.get(item.icon);
   return html`<li><a href="${href(item.link)}" rel="me">${icon ? html`${raw(icon)}<span class="hidden">${item.name}</span>` : item.name}</a></li>`;
 })}</ul>`}

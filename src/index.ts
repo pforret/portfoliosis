@@ -60,6 +60,8 @@ ${stringify({ title }).trimEnd()}
 ${date ? `date: ${date}` : '# date: 2026-01-31'}
 # location:
 # country:
+# category:
+# tags: [one, two]
 # description:
 # cover: ${basename(photos[0]!).replace(/[\r\n]/g, '')}
 # An empty caption uses the description stored in the photo. Also possible: title, alt, featured, hidden.

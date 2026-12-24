@@ -1,5 +1,8 @@
 ---
 title: Countries
+category: Travel
+tags: [cities, landscape, unsplash]
+location: Europe
 description: Twelve countries in Europe, one photo each.
 cover: unsplash.greece.jpg
 sort: name

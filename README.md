@@ -10,6 +10,7 @@ of plain files: nothing to hack, nothing to update.
   blurred placeholder
 - Lightbox with slideshow and transitions, a banner of new events, and an RSS feed
 - Dates and keywords read from the photos
+- Overviews by tag, category, country and location, with flags
 - Dark or light, chosen per site
 
 ## Try it
@@ -213,6 +214,8 @@ head: |                        # your own HTML for every page, such as another a
 metadata: off                  # on shows camera, lens and exposure on the page of each photo
 aiTraining: off                # on lets crawlers in that collect for training AI models, see below
 
+inventory: [categories, tags, countries, locations]   # the overviews to make, or off; default: all that are used
+
 images:
   widths: [400, 800, 1600, 2400]
   quality: 80
@@ -261,7 +264,9 @@ watermark:                     # default: none
 title: Winter in the Alps            # default: the folder name
 date: 2019-03-15                     # default: date of the first photo
 location: Chamonix
-country: France                      # shown after the location: "Chamonix, France"
+country: France                      # with its flag; "location: Chamonix, France" does the same
+category: Landscape                  # one
+tags: [snow, hiking, black and white]
 description: For search engines and link previews
 cover: IMG_20190315_181005.jpg       # default: the first photo
 sort: date                           # or name
@@ -285,6 +290,21 @@ Text about the event, in Markdown.
 What `index.md` says wins over the data in the photo, which wins over a date in the filename
 (`IMG_20190315_181005.jpg`, `AB.20190315.1810.0042.jpg`). A stored description that is only a web
 address is not used as a caption, and neither is a title that several photos of an event share.
+
+### Tags, categories, countries and locations
+
+As soon as one series has one of these, the site gets an overview of it, with a link in the footer: `/tags/`, `/categories/`, `/countries/`
+or `/locations/`. Every name there has a page with its series, newest first, such as `/tags/snow/`, `/countries/france/` and
+`/locations/france/chamonix/`. The page of a series links to them. To have an overview in the menu, add it to `nav` in `site.yml`: `- Places: /locations/`.
+
+- Capitals and accents make no difference: `Snow` and `snow` are one tag. Other differences do, so choose between `USA` and `United States`.
+- A country can be written in English, in the `lang` of the site, or as its code of two letters, such as `FR`. One that is not
+  recognised gives a warning, and is shown without a flag.
+- The last part of `location` counts as the country when it is one: `Chamonix, France`. **`Atlanta, Georgia` then is in the
+  country Georgia**; add `country: USA` to prevent that.
+- Do not write a `#` before a tag: YAML reads it as a comment.
+- `inventory: [tags, countries]` in `site.yml` makes only those overviews, and `inventory: off` none. Use that too when a folder or page
+  of your site already has such an address.
 
 ## Home page
 

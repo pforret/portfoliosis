@@ -5,14 +5,17 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadConfig } from './config.ts';
 import { feed } from './feed.ts';
+import { copyFlags } from './countries.ts';
 import { drawingFont } from './fonts.ts';
 import { clearImages, makeImages, pool } from './images.ts';
+import { makeInventory } from './inventory.ts';
 import { llms } from './llms.ts';
+import { newestFirst } from './render/format.ts';
 import type { Context } from './render/layout.ts';
 import { escape } from './render/html.ts';
 import type { Progress } from './progress.ts';
 import { prepareTheme } from './theme.ts';
-import { eventPage, homePage, notFoundPage, photoPage, sectionPage, textPage, yearPage } from './render/pages.ts';
+import { eventPage, groupPage, homePage, inventoryPage, notFoundPage, photoPage, sectionPage, textPage, yearPage } from './render/pages.ts';
 import { robots } from './robots.ts';
 import { IMAGE, scanContent, scanPages, STATIC } from './scan.ts';
 import { SiteError, type Site } from './types.ts';
@@ -37,9 +40,9 @@ export async function readSite(siteDir: string, { configFile, out = 'public', pr
   await checkLayout(siteDir);
   const originals = await findOriginals(siteDir);
 
-  const sections = await scanContent(siteDir, warnings, texts);
+  const sections = await scanContent(siteDir, warnings, texts, config.lang);
   const pages = await scanPages(siteDir, sections, warnings);
-  const site: Site = { config, sections, pages, warnings };
+  const site: Site = { config, sections, pages, inventory: makeInventory({ config, sections, pages, warnings }), warnings };
   const events = sections.flatMap((section) => section.years.flatMap((year) => year.events));
   const photos = events.flatMap((event) => event.photos.map((photo) => ({ photo, mark: markFor(config, event, photo) })));
   if (!photos.length) throw new SiteError(`No photos found; put them in ${join(siteDir, 'content', '2019', 'name-of-series')}`);
@@ -86,10 +89,11 @@ export async function build(siteDir: string, options: BuildOptions = {}): Promis
   const scripts = { gallery: await readFile(join(ASSETS, 'gallery.js'), 'utf8'), banner: await readFile(join(ASSETS, 'banner.js'), 'utf8') };
   const scriptPaths = { gallery: hashed('gallery', 'js', scripts.gallery), banner: hashed('banner', 'js', scripts.banner) };
   const lightbox = await copyLightbox(copies);
+  const flags = await copyFlags(newestFirst(site).flatMap(({ country }) => country ?? []), copies);
   const found = ['favicon.svg', 'favicon.png', 'favicon.ico'].find((file) => copies.has(file));
   const favicon = config.theme.favicon ?? (found && `/${found}`);
   const urls = makeUrls(config.baseUrl);
-  const context: Context = { site, urls, cssPath, scriptPaths, lightbox, preload: theme.preload, icons: theme.icons, background: theme.background, ...(favicon && { favicon }) };
+  const context: Context = { site, urls, cssPath, scriptPaths, lightbox, flags, preload: theme.preload, icons: theme.icons, background: theme.background, ...(favicon && { favicon }) };
 
   const add = (path: string, content: string) => {
     const file = outputFile(path);
@@ -117,6 +121,10 @@ export async function build(siteDir: string, options: BuildOptions = {}): Promis
         });
       }
     }
+  }
+  for (const { kind, groups } of site.inventory) {
+    addPage(paths.inventory(kind), inventoryPage(context, kind, groups));
+    for (const group of groups) addPage(paths.group(group), groupPage(context, group));
   }
   for (const page of pages) addPage(paths.page(page.slug), textPage(context, page));
 

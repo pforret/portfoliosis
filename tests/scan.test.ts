@@ -219,14 +219,48 @@ test('the watermark can be off for an event or a photo, and the photo wins', asy
   expect(await unmarked('watermark: false\nphotos: { a.jpg: { watermark: true } }')).toEqual(['b.jpg']);
 });
 
+const AR = { name: 'Argentina', code: 'ar' };
 test.each([
-  ['location: Buenos Aires\ncountry: Argentina', 'Buenos Aires, Argentina'],
-  ['country: Argentina', 'Argentina'],
-  ['location: Buenos Aires\ncountry:', 'Buenos Aires'],
-  ['location: Buenos Aires, argentina\ncountry: Argentina', 'Buenos Aires, argentina'],
-  ['location: Luxembourg\ncountry: Luxembourg', 'Luxembourg'],
-])('the place of an event: %j', async (settings, expected) => {
+  ['location: Buenos Aires\ncountry: Argentina', 'Buenos Aires', AR],
+  ['country: Argentina', undefined, AR],
+  ['country: AR', undefined, AR],
+  ['location: Buenos Aires\ncountry:', 'Buenos Aires', undefined],
+  ['location: Buenos Aires, argentina\ncountry: Argentina', 'Buenos Aires', AR],
+  ['location: Chamonix, France', 'Chamonix', { name: 'France', code: 'fr' }],
+  ['location: Studio 3, Soho, UK', 'Studio 3, Soho', { name: 'UK', code: 'gb' }],
+  // A state is not a country, and one with the name of a country needs "country:".
+  ['location: Los Angeles, CA', 'Los Angeles, CA', undefined],
+  ['location: Brooklyn, New York', 'Brooklyn, New York', undefined],
+  ['location: Atlanta, Georgia', 'Atlanta', { name: 'Georgia', code: 'ge' }],
+  ['location: Atlanta, Georgia\ncountry: USA', 'Atlanta, Georgia', { name: 'USA', code: 'us' }],
+  ['location: Luxembourg\ncountry: Luxembourg', undefined, { name: 'Luxembourg', code: 'lu' }],
+  ['location: Luxembourg', 'Luxembourg', undefined],
+  ['location: ", France"', ', France', undefined],
+])('the place of an event: %j', async (settings, location, country) => {
   const { event, warnings } = await scan(await site({ 'content/2011/milonga/a.jpg': {}, 'content/2011/milonga/index.md': `---\n${settings}\n---\n` }));
-  expect(event!.location).toBe(expected);
+  expect([event!.location, event!.country]).toEqual([location, country]);
   expect(warnings).toEqual([]);
+});
+
+test('a country that is not known stays, without a flag and with a warning', async () => {
+  const { event, warnings } = await scan(await site({ 'content/2011/milonga/a.jpg': {}, 'content/2011/milonga/index.md': '---\nlocation: Hobbiton, Middle Earth\ncountry: Middle earth\n---\n' }));
+  expect([event!.location, event!.country]).toEqual(['Hobbiton', { name: 'Middle earth' }]);
+  expect(warnings).toEqual([expect.stringMatching(/2011\/milonga\/index\.md: the country "Middle earth" is not known/)]);
+});
+
+test.each([
+  ['tags: [milonga, Black and White, 2024]', ['milonga', 'Black and White', '2024']],
+  ['tags: milonga,  night ,', ['milonga', 'night']],
+  ['tags:\n  - night\n  - #x\n  - Night', ['Night']],
+  ['tags: 2024', ['2024']],
+  ['tags: #milonga', []],
+  ['title: x', []],
+])('the tags of an event: %j', async (settings, tags) => {
+  const { event, warnings } = await scan(await site({ 'content/2011/milonga/a.jpg': {}, 'content/2011/milonga/index.md': `---\ncategory: Tango, really\n${settings}\n---\n` }));
+  expect([event!.category, event!.tags]).toEqual(['Tango, really', tags]);
+  expect(warnings).toEqual([]);
+});
+
+test.each([['category: [a, b]', /milonga\/index\.md: "category" must be text/], ['tags: { a: b }', /milonga\/index\.md: "tags" must be a list/], ['tags: [[a]]', /"tags" must be a list/]])('%s is refused', async (settings, message) => {
+  await expect(scan(await site({ 'content/2011/milonga/a.jpg': {}, 'content/2011/milonga/index.md': `---\n${settings}\n---\n` }))).rejects.toThrow(message);
 });

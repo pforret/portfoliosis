@@ -1,5 +1,5 @@
 import { stat } from 'node:fs/promises';
-import { eventDate, newestFirst, summary } from './render/format.ts';
+import { eventDate, newestFirst, placeText, summary } from './render/format.ts';
 import { escape } from './render/html.ts';
 import type { LocalDate, Site } from './types.ts';
 import { paths, type Urls } from './urls.ts';
@@ -19,7 +19,7 @@ export async function feed(site: Site, urls: Urls): Promise<string> {
     const link = escape(urls.absolute(paths.event(event)));
     const { preview } = event.cover.images!;
     const image = escape(urls.absolute(paths.preview(event, event.cover)));
-    const text = event.description ?? (summary(event.body, 400) || [event.location, eventDate(event, config.lang)].filter(Boolean).join(' · '));
+    const text = event.description ?? (summary(event.body, 400) || [placeText(event), eventDate(event, config.lang)].filter(Boolean).join(' · '));
     // The description is HTML inside XML, hence escaped twice.
     const description = `<p><img src="${image}" width="${preview.width}" height="${preview.height}" alt=""></p><p>${escape(text)}</p>`;
     return `<item>

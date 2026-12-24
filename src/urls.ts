@@ -1,4 +1,4 @@
-import type { Event, Photo, Section, Variant } from './types.ts';
+import type { Event, Group, Kind, Photo, Section, Variant } from './types.ts';
 
 /** Every internal link goes through here, so that a site also works below a path such as /repo/. */
 export type Urls = ReturnType<typeof makeUrls>;
@@ -33,6 +33,8 @@ export const paths = {
   photo: (event: Event, photo: Photo) => `${paths.event(event)}${photo.id}`,
   variant: (event: Event, photo: Photo, variant: Variant) => `${paths.event(event)}img/${photo.id}-${variant.longEdge}.webp`,
   preview: (event: Event, photo: Photo) => `${paths.event(event)}img/${photo.id}-preview.jpg`,
+  inventory: (kind: Kind) => `/${kind}/`,
+  group: ({ kind, slug }: Pick<Group, 'kind' | 'slug'>) => `/${kind}/${slug}/`,
   page: (slug: string) => `/${slug}/`,
 };
 

@@ -28,6 +28,8 @@ test.each([
   ['slideshow: { banner: 2.5 }', /whole number/],
   ['metadata: yes please', /"metadata" must be on or off/],
   ['metadata: { lens: true }', /"metadata" must be on or off/],
+  ['inventory: tags', /"inventory" must be off, or a list/],
+  ['inventory: [tags, years]', /"inventory" must be off, or a list/],
   ['aiTraining: maybe', /"aiTraining" must be on or off/],
 ])('%s is refused', async (text, message) => {
   await expect(load(text)).rejects.toThrow(message);
@@ -76,4 +78,10 @@ describe('watermark', () => {
   ])('%s is refused', async (text, message) => {
     await expect(load(text)).rejects.toThrow(message);
   });
+});
+
+test.each([['', 4], ['inventory: on', 4], ['inventory: off', 0], ['inventory: []', 0], ['inventory: [countries, tags]', 2]])('the overviews that may be made: %j', async (text, expected) => {
+  const { config, warnings } = await load(text);
+  expect(config.inventory).toHaveLength(expected);
+  expect(warnings).toEqual([]);
 });

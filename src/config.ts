@@ -2,9 +2,9 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { fieldReader, parseYaml, type Fields } from './text.ts';
-import { POSITIONS, SiteError, SPACINGS, TRANSITIONS, type Analytics, type ColourName, type Config, type Link, type Slideshow, type SocialLink, type Theme, type Watermark } from './types.ts';
+import { KINDS, POSITIONS, SiteError, SPACINGS, TRANSITIONS, type Analytics, type ColourName, type Config, type Kind, type Link, type Slideshow, type SocialLink, type Theme, type Watermark } from './types.ts';
 
-const KEYS = ['title', 'description', 'author', 'lang', 'baseUrl', 'theme', 'nav', 'footer', 'social', 'analytics', 'head', 'metadata', 'aiTraining', 'images', 'slideshow', 'watermark'];
+const KEYS = ['title', 'description', 'author', 'lang', 'baseUrl', 'theme', 'nav', 'footer', 'social', 'analytics', 'head', 'metadata', 'aiTraining', 'images', 'inventory', 'slideshow', 'watermark'];
 const COLOURS: ColourName[] = ['accent', 'background', 'text', 'quiet', 'line'];
 const MAX_EDGE = 2400;
 
@@ -170,6 +170,19 @@ function readSwitch(value: unknown, key: string, where: string): boolean {
   return text === 'on';
 }
 
+/** Which overviews may be made; without the setting all of them. */
+function readInventory(value: unknown, where: string): Kind[] {
+  if (value === undefined || value === null) return [...KINDS];
+  if (!Array.isArray(value)) {
+    try {
+      return readSwitch(value, 'inventory', where) ? [...KINDS] : [];
+    } catch {
+      // Neither on nor off.
+    }
+  } else if (value.every((item) => KINDS.includes(item as Kind))) return KINDS.filter((kind) => value.includes(kind));
+  throw new SiteError(`${where}: "inventory" must be off, or a list with some of these: [${KINDS.join(', ')}]`);
+}
+
 export async function loadConfig(siteDir: string, file = 'site.yml'): Promise<{ config: Config; warnings: string[] }> {
   let text: string;
   try {
@@ -217,6 +230,7 @@ export async function loadConfig(siteDir: string, file = 'site.yml'): Promise<{ 
       metadata: readSwitch(data.metadata, 'metadata', file),
       aiTraining: readSwitch(data.aiTraining, 'aiTraining', file),
       images: { widths: [...new Set(widths as number[])].sort((a, b) => a - b), quality },
+      inventory: readInventory(data.inventory, file),
       slideshow: readSlideshow(read.map('slideshow'), file, warnings),
       ...(watermark && { watermark }),
     },

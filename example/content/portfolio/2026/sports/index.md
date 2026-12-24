@@ -1,5 +1,7 @@
 ---
 title: Sports
+category: Action
+tags: [sports, people, unsplash]
 description: Thirteen sports, from a full stadium to a quiet table.
 cover: unsplash.volleyball.jpg
 sort: name

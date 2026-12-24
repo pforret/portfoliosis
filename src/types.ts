@@ -64,9 +64,15 @@ export type Config = {
   /** Lets crawlers in that collect for training AI models. */
   aiTraining: boolean;
   images: { widths: number[]; quality: number };
+  /** The overviews that may be made. */
+  inventory: Kind[];
   slideshow: Slideshow;
   watermark?: Watermark;
 };
+
+/** The kinds of overviews that come from index.md; also the first part of their addresses. In the order of the footer. */
+export const KINDS = ['categories', 'tags', 'countries', 'locations'] as const;
+export type Kind = (typeof KINDS)[number];
 
 /** Local date-time text, `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM[:SS]`. Never converted between time zones. */
 export type LocalDate = string;
@@ -100,6 +106,9 @@ export type Photo = {
   images?: ImageSet;
 };
 
+/** `code` is that of its flag, such as `ar` or `gb-sct`; a country that we do not know has none. */
+export type Country = { name: string; code?: string };
+
 export type Event = {
   slug: string;
   year: string;
@@ -109,8 +118,11 @@ export type Event = {
   date: LocalDate;
   /** False when only the year folder is known. */
   exactDate: boolean;
-  /** With the country, when index.md has one. */
+  /** Without the country. */
   location?: string;
+  country?: Country;
+  category?: string;
+  tags: string[];
   description?: string;
   body: string;
   photos: Photo[];
@@ -124,4 +136,8 @@ export type Year = { year: string; events: Event[] };
 /** The events of `content/<year>/` are in a section with an empty slug. */
 export type Section = { slug: string; title: string; years: Year[] };
 export type Page = { slug: string; title: string; description?: string; order: number; body: string };
-export type Site = { config: Config; sections: Section[]; pages: Page[]; warnings: string[] };
+/** The series, newest first, with the same tag, category, country or location; `country` is also there for a location. */
+export type Group = { kind: Kind; name: string; slug: string; country?: Country; events: Event[] };
+/** Only kinds that have a group. */
+export type Inventory = { kind: Kind; groups: Group[] }[];
+export type Site = { config: Config; sections: Section[]; pages: Page[]; inventory: Inventory; warnings: string[] };

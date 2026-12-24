@@ -105,6 +105,37 @@ test.describe('without JavaScript', () => {
   });
 });
 
+for (const width of [390, 1440]) {
+  test(`at ${width}px: event → country → footer → locations → event, with flags the size of the letters`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const check = async () => {
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      const flags = await page.locator('.flag').evaluateAll((all) => all.map((flag) => {
+        const { width, height } = flag.getBoundingClientRect();
+        return { ratio: width / height, lines: height / parseFloat(getComputedStyle(flag).fontSize), picture: getComputedStyle(flag).backgroundImage };
+      }));
+      expect(flags.length).toBeGreaterThan(0);
+      for (const { ratio, lines, picture } of flags) {
+        expect(ratio).toBeCloseTo(4 / 3, 1);
+        expect(lines).toBeCloseTo(1, 1);
+        expect((await page.request.get(/url\("(.+)"\)/.exec(picture)![1]!)).headers()['content-type']).toContain('image/svg+xml');
+      }
+    };
+    await page.goto(url('DARK_URL', EVENT));
+    await check();
+    await page.locator('.facts').getByRole('link', { name: 'Belgium' }).click();
+    await expect(page).toHaveURL(url('DARK_URL', '/countries/belgium/'));
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Belgium');
+    await check();
+    await page.getByRole('navigation', { name: 'Browse' }).getByRole('link', { name: 'Locations' }).click();
+    await check();
+    await page.locator('.covers').getByRole('link', { name: /Ostend/ }).click();
+    await expect(page).toHaveURL(url('DARK_URL', '/locations/belgium/ostend/'));
+    await page.locator('.covers').getByRole('link', { name: /Summer by the Sea/ }).click();
+    await expect(page).toHaveURL(url('DARK_URL', EVENT));
+  });
+}
+
 test('an unknown address shows the 404 page', async ({ page }) => {
   const response = await page.goto(url('DARK_URL', '/portfolio/2017/summer-by-the-sea/zzzzz'));
   expect(response!.status()).toBe(404);

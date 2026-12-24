@@ -1,16 +1,17 @@
 import { createHash } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import { extname, join, parse as parsePath, relative } from 'node:path';
+import { loadCountries, type Countries } from './countries.ts';
 import { localDate, readMetadata } from './metadata.ts';
 import { fieldReader, parseFrontMatter, slugify, titleCase, type Fields } from './text.ts';
 import { ALL } from './urls.ts';
-import { SiteError, type Event, type Page, type Photo, type PhotoMeta, type Section } from './types.ts';
+import { SiteError, type Country, type Event, type Page, type Photo, type PhotoMeta, type Section } from './types.ts';
 
 export const IMAGE = /\.(jpe?g|png|tiff?|webp)$/i;
 const YEAR = /^\d{4}$/;
 /** In content/, but copied to the root of the website as it is. */
 export const STATIC = 'static';
-const EVENT_KEYS = ['title', 'date', 'location', 'country', 'description', 'cover', 'sort', 'draft', 'watermark', 'check', 'photos'];
+const EVENT_KEYS = ['title', 'date', 'location', 'country', 'category', 'tags', 'description', 'cover', 'sort', 'draft', 'watermark', 'check', 'photos'];
 const PHOTO_KEYS = ['title', 'caption', 'alt', 'id', 'date', 'hidden', 'featured', 'watermark', 'check'];
 const CROCKFORD = '0123456789abcdefghjkmnpqrstvwxyz';
 
@@ -131,14 +132,24 @@ function buildPhotos(draft: Draft, metadata: Map<string, PhotoMeta>): Photo[] {
   });
 }
 
-/** `Buenos Aires, Argentina`; a location that ends with the country already stays as it is. */
-function placeName(location?: string, country?: string): string | undefined {
-  if (!location || !country) return location ?? country;
-  const last = location.split(',').at(-1)!.trim();
-  return last.toLowerCase() === country.toLowerCase() ? location : `${location}, ${country}`;
+/**
+ * Keeps the location and the country apart. `Chamonix, France` has both, if there is no `country:`. A code such as
+ * CA only counts in `country:`, because after a location it may be a state.
+ */
+function readPlace(read: ReturnType<typeof fieldReader>, where: string, countries: Countries, warnings: string[]): Pick<Event, 'location' | 'country'> {
+  const [location, own] = [read.text('location'), read.text('country')];
+  const comma = location?.lastIndexOf(',') ?? -1;
+  const last = location && countries.byName(location.slice(comma + 1).trim());
+  const before = location?.slice(0, Math.max(comma, 0)).trim();
+  const split = (country: Country) => ({ ...(before && { location: before }), country });
+  if (!own) return last && before ? split(last) : { ...(location && { location }) };
+  const country = countries.byName(own) ?? countries.byCode(own) ?? { name: own };
+  if (!country.code) warnings.push(`${where}: the country "${own}" is not known, so it has no flag; use its name in English or in the language of the site, or its code of two letters`);
+  const repeated = last ? last.code === country.code : location?.slice(comma + 1).trim().toLowerCase() === own.toLowerCase();
+  return repeated ? split(country) : { ...(location && { location }), country };
 }
 
-function buildEvent(draft: Draft, metadata: Map<string, PhotoMeta>): Event {
+function buildEvent(draft: Draft, metadata: Map<string, PhotoMeta>, countries: Countries, warnings: string[]): Event {
   const where = `${draft.where}/index.md`;
   const read = fieldReader(draft.data, where);
   const photos = buildPhotos(draft, metadata);
@@ -158,7 +169,8 @@ function buildEvent(draft: Draft, metadata: Map<string, PhotoMeta>): Event {
   const cover = coverName ? photos.find((photo) => photo.file.toLowerCase() === coverName.toLowerCase()) : photos[0];
   if (!cover) throw new SiteError(`${where}: cover "${coverName}" is not a visible photo in this folder`);
 
-  const [location, description] = [placeName(read.text('location'), read.text('country')), read.text('description')];
+  const [category, description] = [read.text('category'), read.text('description')];
+  const tags = [...new Map(read.list('tags').map((tag) => [slugify(tag) || tag.toLowerCase(), tag])).values()];
   return {
     slug: draft.slug,
     year: draft.year,
@@ -166,7 +178,9 @@ function buildEvent(draft: Draft, metadata: Map<string, PhotoMeta>): Event {
     title: read.text('title') ?? titleCase(draft.name),
     date: ownDate ?? photoDate ?? `${draft.year}-01-01`,
     exactDate: Boolean(ownDate ?? photoDate),
-    ...(location && { location }),
+    ...readPlace(read, where, countries, warnings),
+    ...(category && { category }),
+    tags,
     ...(description && { description }),
     body: draft.body,
     photos,
@@ -209,7 +223,7 @@ export async function findEvents(siteDir: string, warnings: string[]): Promise<E
 }
 
 /** `texts`, by path, are read in place of those index.md files. */
-export async function scanContent(siteDir: string, warnings: string[], texts?: Map<string, string>): Promise<Section[]> {
+export async function scanContent(siteDir: string, warnings: string[], texts?: Map<string, string>, lang = 'en'): Promise<Section[]> {
   const drafts: Draft[] = [];
   const sections = new Map<string, { slug: string; title: string }>();
   const paths = new Map([['assets', 'the style sheet folder']]);
@@ -228,8 +242,9 @@ export async function scanContent(siteDir: string, warnings: string[], texts?: M
     drafts.push(draft);
   }
 
+  const countries = await loadCountries(lang);
   const metadata = await readMetadata(drafts.flatMap((draft) => draft.files));
-  const events = drafts.map((draft) => buildEvent(draft, metadata));
+  const events = drafts.map((draft) => buildEvent(draft, metadata, countries, warnings));
   return [...sections.values()]
     .map((section) => {
       const own = events.filter((event) => event.section === section.slug);

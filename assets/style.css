@@ -74,6 +74,7 @@ header.site nav a,
 .trail,
 .facts,
 .label p,
+.tags,
 .pager a,
 .about dt {
   font-family: var(--font-label);
@@ -134,12 +135,14 @@ footer.site a {
   height: 40px;
   width: auto;
 }
-header.site nav {
+header.site nav,
+footer.site nav {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 24px;
 }
-header.site nav a {
+header.site nav a,
+footer.site nav a {
   padding: 4px 0;
 }
 [aria-current] {
@@ -194,6 +197,51 @@ article.prose h1 {
 }
 .facts {
   margin-top: 8px;
+}
+.facts a {
+  text-decoration-color: var(--line);
+}
+/* The names of tags; `all` is the page with every tag and its number of series. */
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+  margin: 8px 0 0;
+  padding: 0;
+  color: var(--quiet);
+  list-style: none;
+}
+.tags a {
+  display: block;
+  padding: 4px 0;
+  text-decoration-color: var(--line);
+}
+.tags.all {
+  gap: 4px 32px;
+  margin: 0;
+  padding: 0 var(--side);
+  color: var(--text);
+  font-size: 1rem;
+}
+.tags.all a {
+  padding: 8px 0;
+  text-decoration: none;
+}
+.tags.all a > span {
+  color: var(--quiet);
+}
+/* The line around it shows where a white flag ends. */
+.flag {
+  display: inline-block;
+  width: 1.333em;
+  height: 1em;
+  margin-right: 0.45em;
+  background: center / cover no-repeat;
+  box-shadow: 0 0 0 1px var(--line);
+  vertical-align: -0.12em;
+}
+.flagged {
+  white-space: nowrap;
 }
 .year {
   padding: 32px var(--side) 12px;

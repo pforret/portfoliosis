@@ -72,6 +72,14 @@ export function fieldReader(data: Fields, where: string) {
       if (missing(value)) return fallback;
       return options.includes(value as T) ? (value as T) : fail(key, options.join(' or '));
     },
+    /** A list of short texts, or one text with commas. */
+    list(key: string): string[] {
+      const value = data[key];
+      if (missing(value)) return [];
+      const items = Array.isArray(value) ? value.filter((item) => !missing(item)) : String(value).split(',');
+      if ((typeof value === 'object' && !Array.isArray(value)) || !items.every((item) => typeof item === 'string' || typeof item === 'number')) return fail(key, 'a list such as [one, two]');
+      return items.map((item) => String(item).trim()).filter(Boolean);
+    },
     map(key: string): Fields {
       const value = data[key];
       if (missing(value)) return {};
