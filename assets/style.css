@@ -230,6 +230,63 @@ article.prose h1 {
 .tags.all a > span {
   color: var(--quiet);
 }
+/* The timeline of cameras and lenses: a block for each year, all on the same scale. */
+.gear {
+  padding: 0 var(--side) 40px;
+}
+.gear ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.gear li {
+  padding: 16px 0;
+}
+.gear h3 {
+  margin-top: 0;
+  font-size: 1.25rem;
+}
+.gear .facts {
+  margin-top: 4px;
+}
+.years {
+  display: flex;
+  gap: 2px;
+  height: 14px;
+  margin-top: 10px;
+}
+.years > * {
+  flex: 1;
+  min-width: 0;
+}
+.years > i {
+  background: var(--accent);
+}
+.years > b {
+  border-bottom: 1px solid var(--quiet);
+  opacity: 0.5;
+}
+.scale {
+  display: flex;
+  justify-content: space-between;
+  color: var(--quiet);
+  font-size: var(--size-small);
+}
+@media (min-width: 900px) {
+  .gear li {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: 32px;
+    align-items: center;
+  }
+  .years {
+    height: 20px;
+    margin-top: 0;
+  }
+  .scale {
+    margin-left: calc(40% + 19.2px);
+  }
+}
 /* The line around it shows where a white flag ends. */
 .flag {
   display: inline-block;

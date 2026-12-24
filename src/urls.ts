@@ -35,6 +35,7 @@ export const paths = {
   preview: (event: Event, photo: Photo) => `${paths.event(event)}img/${photo.id}-preview.jpg`,
   inventory: (kind: Kind) => `/${kind}/`,
   group: ({ kind, slug }: Pick<Group, 'kind' | 'slug'>) => `/${kind}/${slug}/`,
+  gear: '/gear/',
   page: (slug: string) => `/${slug}/`,
 };
 

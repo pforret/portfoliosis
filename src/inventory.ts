@@ -18,10 +18,16 @@ export function entries(event: Event, kind: Kind): Entry[] {
   return [{ name: location, slug: parts.every(Boolean) ? parts.join('/') : '', ...(country && { country }) }];
 }
 
+/** Stops when a section or page of the user has the address of a page that we make. */
+export function freeAddress({ sections, pages }: Pick<Site, 'sections' | 'pages'>, slug: string, what: string, advice: string): void {
+  const taken = sections.some((section) => section.slug === slug) ? `content/${slug}` : pages.some((page) => page.slug === slug) ? `content/${slug}.md` : undefined;
+  if (taken) throw new SiteError(`"${taken}" and ${what} get the same URL (/${slug}/). Rename the first, or ${advice}.`);
+}
+
 const ONE: Record<Kind, string> = { categories: 'category', tags: 'tag', countries: 'country', locations: 'location' };
 
 /** Groups the series by what their index.md says, for each kind that is used and that site.yml allows. */
-export function makeInventory({ config, sections, pages, warnings }: Omit<Site, 'inventory'>): Inventory {
+export function makeInventory({ config, sections, pages, warnings }: Omit<Site, 'inventory' | 'gear'>): Inventory {
   const events = newestFirst({ sections });
   const inventory: Inventory = [];
   for (const kind of KINDS.filter((name) => config.inventory.includes(name))) {
@@ -37,10 +43,7 @@ export function makeInventory({ config, sections, pages, warnings }: Omit<Site, 
     for (const name of nameless) warnings.push(`There is no page for the ${ONE[kind]} "${name}", because it has no letters (a-z) or digits to make a URL from`);
     if (!groups.size) continue;
     if (kind === 'countries') warnTwice([...groups.values()], warnings);
-    const taken = sections.some(({ slug }) => slug === kind) ? `content/${kind}` : pages.some(({ slug }) => slug === kind) ? `content/${kind}.md` : undefined;
-    if (taken) {
-      throw new SiteError(`"${taken}" and the overview of all ${kind} get the same URL (/${kind}/). Rename the first, or leave out "${kind}" with "inventory:" in site.yml.`);
-    }
+    freeAddress({ sections, pages }, kind, `the overview of all ${kind}`, `leave out "${kind}" with "inventory:" in site.yml`);
     const order = new Intl.Collator(config.lang, { numeric: true, sensitivity: 'base' });
     inventory.push({
       kind,

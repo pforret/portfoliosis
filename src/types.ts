@@ -66,6 +66,8 @@ export type Config = {
   images: { widths: number[]; quality: number };
   /** The overviews that may be made. */
   inventory: Kind[];
+  /** Makes the page /gear/. */
+  gear?: GearSettings;
   slideshow: Slideshow;
   watermark?: Watermark;
 };
@@ -90,6 +92,11 @@ export type PhotoMeta = {
   iso?: string;
 };
 
+/** What a photo says about its camera and lens, as ExifTool reads it. Only for /gear/; photo pages use PhotoMeta. */
+export type RawGear = { make?: string; model?: string; lensModel?: string; lens?: string; lensId?: string; mm?: number; f?: number };
+/** The keys are in small letters: names in photos, with the name to show, or false to leave it out. */
+export type GearSettings = { cameras: Map<string, string | false>; names: Map<string, string | false>; lenses: string[] };
+
 export type Variant = { width: number; height: number; longEdge: number; file: string };
 export type ImageSet = { variants: Variant[]; preview: Variant; placeholder: string };
 
@@ -103,6 +110,8 @@ export type Photo = {
   featured?: true;
   /** Published without the watermark of the site, with `watermark: false` in index.md. */
   unmarked?: true;
+  /** Left out with `gear: false` in index.md. */
+  gear?: RawGear;
   images?: ImageSet;
 };
 
@@ -140,4 +149,7 @@ export type Page = { slug: string; title: string; description?: string; order: n
 export type Group = { kind: Kind; name: string; slug: string; country?: Country; events: Event[] };
 /** Only kinds that have a group. */
 export type Inventory = { kind: Kind; groups: Group[] }[];
-export type Site = { config: Config; sections: Section[]; pages: Page[]; inventory: Inventory; warnings: string[] };
+/** One camera or lens. `years` has the number of photos of each year that has any; `first` and `last` need a date. */
+export type GearLine = { name: string; total: number; years: Map<string, number>; first?: Shown; last?: Shown };
+export type Gear = { cameras: GearLine[]; lenses: GearLine[] };
+export type Site = { config: Config; sections: Section[]; pages: Page[]; inventory: Inventory; gear?: Gear; warnings: string[] };

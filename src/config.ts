@@ -1,10 +1,11 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
+import { readLens } from './gear.ts';
 import { fieldReader, parseYaml, type Fields } from './text.ts';
-import { KINDS, POSITIONS, SiteError, SPACINGS, TRANSITIONS, type Analytics, type ColourName, type Config, type Kind, type Link, type Slideshow, type SocialLink, type Theme, type Watermark } from './types.ts';
+import { KINDS, POSITIONS, SiteError, SPACINGS, TRANSITIONS, type Analytics, type ColourName, type Config, type GearSettings, type Kind, type Link, type Slideshow, type SocialLink, type Theme, type Watermark } from './types.ts';
 
-const KEYS = ['title', 'description', 'author', 'lang', 'baseUrl', 'theme', 'nav', 'footer', 'social', 'analytics', 'head', 'metadata', 'aiTraining', 'images', 'inventory', 'slideshow', 'watermark'];
+const KEYS = ['title', 'description', 'author', 'lang', 'baseUrl', 'theme', 'nav', 'footer', 'social', 'analytics', 'head', 'metadata', 'aiTraining', 'images', 'inventory', 'gear', 'slideshow', 'watermark'];
 const COLOURS: ColourName[] = ['accent', 'background', 'text', 'quiet', 'line'];
 const MAX_EDGE = 2400;
 
@@ -183,6 +184,27 @@ function readInventory(value: unknown, where: string): Kind[] {
   throw new SiteError(`${where}: "inventory" must be off, or a list with some of these: [${KINDS.join(', ')}]`);
 }
 
+/** `on`, or the names of cameras and lenses. */
+function readGear(value: unknown, where: string, warnings: string[]): GearSettings | undefined {
+  if (!isObject(value)) {
+    if (Array.isArray(value)) throw new SiteError(`${where}: "gear" must be on, or have lines such as "lenses:" below it`);
+    return readSwitch(value, 'gear', where) ? { cameras: new Map(), names: new Map(), lenses: [] } : undefined;
+  }
+  const read = fieldReader(value, `${where}: gear`);
+  for (const key of read.unknownKeys(['cameras', 'lenses', 'names'])) warnings.push(`${where}: unknown setting "gear.${key}"`);
+  const names = (key: string) => new Map(Object.entries(read.map(key)).map(([stored, name]): [string, string | false] => {
+    if (name === false || String(name).toLowerCase() === 'off') return [stored.toLowerCase(), false];
+    if ((typeof name !== 'string' && typeof name !== 'number') || name === '') throw new SiteError(`${where}: "gear.${key}" needs a name after "${stored}:", or off`);
+    return [stored.toLowerCase(), String(name).trim()];
+  }));
+  const lenses = value.lenses ?? [];
+  if (!Array.isArray(lenses)) throw new SiteError(`${where}: "gear.lenses" must be a list, with a "- " before every lens`);
+  for (const lens of lenses) {
+    if (typeof lens !== 'string' || !readLens(lens)?.f) throw new SiteError(`${where}: "gear.lenses" has ${JSON.stringify(lens)}; write a lens with its mm and f-number, such as "Canon 50mm f/1.8"`);
+  }
+  return { cameras: names('cameras'), names: names('names'), lenses: lenses.map((lens: string) => lens.trim()) };
+}
+
 export async function loadConfig(siteDir: string, file = 'site.yml'): Promise<{ config: Config; warnings: string[] }> {
   let text: string;
   try {
@@ -212,6 +234,7 @@ export async function loadConfig(siteDir: string, file = 'site.yml'): Promise<{ 
 
   const author = read.text('author') ?? title;
   const nav = readNav(data.nav, file);
+  const gear = readGear(data.gear, file, warnings);
   const watermark = readWatermark(data.watermark, file, warnings);
   const analytics = readAnalytics(read.map('analytics'), file);
   return {
@@ -231,6 +254,7 @@ export async function loadConfig(siteDir: string, file = 'site.yml'): Promise<{ 
       aiTraining: readSwitch(data.aiTraining, 'aiTraining', file),
       images: { widths: [...new Set(widths as number[])].sort((a, b) => a - b), quality },
       inventory: readInventory(data.inventory, file),
+      ...(gear && { gear }),
       slideshow: readSlideshow(read.map('slideshow'), file, warnings),
       ...(watermark && { watermark }),
     },

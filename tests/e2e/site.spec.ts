@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { boxes, layoutShift } from './measure.ts';
 
-const url = (name: 'DARK_URL' | 'LIGHT_URL' | 'LONG_URL', path = '/') => process.env[name] + path;
+const url = (name: 'DARK_URL' | 'LIGHT_URL' | 'LONG_URL' | 'AIRY_URL', path = '/') => process.env[name] + path;
 const EVENT = '/portfolio/2017/summer-by-the-sea/';
 
 for (const width of [390, 1440]) {
@@ -133,6 +133,23 @@ for (const width of [390, 1440]) {
     await expect(page).toHaveURL(url('DARK_URL', '/locations/belgium/ostend/'));
     await page.locator('.covers').getByRole('link', { name: /Summer by the Sea/ }).click();
     await expect(page).toHaveURL(url('DARK_URL', EVENT));
+  });
+}
+
+for (const width of [390, 1440]) {
+  test(`at ${width}px: footer → gear → first photo, with a visible block for each year`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(url('AIRY_URL', '/'));
+    await page.getByRole('navigation', { name: 'Browse' }).getByRole('link', { name: 'Gear' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Gear');
+    await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Cameras', 'Lenses']);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    for (const { width: wide, height } of await page.locator('.years i').evaluateAll((all) => all.map((block) => block.getBoundingClientRect().toJSON()))) {
+      expect(wide).toBeGreaterThan(5);
+      expect(height).toBeGreaterThan(10);
+    }
+    await page.getByRole('link', { name: /^First photo:/ }).first().click();
+    await expect(page.locator('.photo img')).toBeVisible();
   });
 }
 

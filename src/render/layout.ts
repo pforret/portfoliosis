@@ -82,6 +82,10 @@ export function layout(context: Context, page: PageInfo, main: Html): string {
     ...site.sections.map((section) => ({ title: section.title, url: paths.section(section) })),
     ...site.pages.map((item) => ({ title: item.title, url: paths.page(item.slug) })),
   ];
+  const browse = [
+    ...site.inventory.map(({ kind }) => ({ title: titleCase(kind), path: paths.inventory(kind) })),
+    ...(site.gear ? [{ title: 'Gear', path: paths.gear }] : []),
+  ];
   const href = (url: string) => (url.startsWith('/') ? urls.path(url) : url);
   const preview = page.image?.photo.images?.preview;
   const scripts = [page.script ?? []].flat();
@@ -129,7 +133,7 @@ ${main}
 </main>
 <footer class="site">
 <p>${markdown(config.footer.replaceAll('{year}', String(new Date().getFullYear())), urls, { inline: true })}</p>
-${site.inventory.length > 0 && html`<nav aria-label="Browse">${site.inventory.map(({ kind }) => html`<a href="${urls.path(paths.inventory(kind))}"${raw(paths.inventory(kind) === page.section ? ' aria-current="true"' : '')}>${titleCase(kind)}</a>`)}</nav>
+${browse.length > 0 && html`<nav aria-label="Browse">${browse.map(({ title: name, path }) => html`<a href="${urls.path(path)}"${raw(path === page.section ? ' aria-current="true"' : '')}>${name}</a>`)}</nav>
 `}${config.social.length > 0 && html`<ul class="social">${config.social.map((item) => {
   const icon = item.icon && icons.get(item.icon);
   return html`<li><a href="${href(item.link)}" rel="me">${icon ? html`${raw(icon)}<span class="hidden">${item.name}</span>` : item.name}</a></li>`;

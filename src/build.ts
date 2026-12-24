@@ -7,6 +7,7 @@ import { loadConfig } from './config.ts';
 import { feed } from './feed.ts';
 import { copyFlags } from './countries.ts';
 import { drawingFont } from './fonts.ts';
+import { makeGear } from './gear.ts';
 import { clearImages, makeImages, pool } from './images.ts';
 import { makeInventory } from './inventory.ts';
 import { llms } from './llms.ts';
@@ -15,7 +16,7 @@ import type { Context } from './render/layout.ts';
 import { escape } from './render/html.ts';
 import type { Progress } from './progress.ts';
 import { prepareTheme } from './theme.ts';
-import { eventPage, groupPage, homePage, inventoryPage, notFoundPage, photoPage, sectionPage, textPage, yearPage } from './render/pages.ts';
+import { eventPage, gearPage, groupPage, homePage, inventoryPage, notFoundPage, photoPage, sectionPage, textPage, yearPage } from './render/pages.ts';
 import { robots } from './robots.ts';
 import { IMAGE, scanContent, scanPages, STATIC } from './scan.ts';
 import { SiteError, type Site } from './types.ts';
@@ -42,7 +43,9 @@ export async function readSite(siteDir: string, { configFile, out = 'public', pr
 
   const sections = await scanContent(siteDir, warnings, texts, config.lang);
   const pages = await scanPages(siteDir, sections, warnings);
-  const site: Site = { config, sections, pages, inventory: makeInventory({ config, sections, pages, warnings }), warnings };
+  const base = { config, sections, pages, inventory: makeInventory({ config, sections, pages, warnings }), warnings };
+  const gear = makeGear(base);
+  const site: Site = { ...base, ...(gear && { gear }) };
   const events = sections.flatMap((section) => section.years.flatMap((year) => year.events));
   const photos = events.flatMap((event) => event.photos.map((photo) => ({ photo, mark: markFor(config, event, photo) })));
   if (!photos.length) throw new SiteError(`No photos found; put them in ${join(siteDir, 'content', '2019', 'name-of-series')}`);
@@ -126,6 +129,7 @@ export async function build(siteDir: string, options: BuildOptions = {}): Promis
     addPage(paths.inventory(kind), inventoryPage(context, kind, groups));
     for (const group of groups) addPage(paths.group(group), groupPage(context, group));
   }
+  if (site.gear) addPage(paths.gear, gearPage(context, site.gear));
   for (const page of pages) addPage(paths.page(page.slug), textPage(context, page));
 
   add('/404.html', notFoundPage(context));

@@ -11,6 +11,7 @@ of plain files: nothing to hack, nothing to update.
 - Lightbox with slideshow and transitions, a banner of new events, and an RSS feed
 - Dates and keywords read from the photos
 - Overviews by tag, category, country and location, with flags
+- A timeline of your cameras and lenses
 - Dark or light, chosen per site
 
 ## Try it
@@ -216,6 +217,8 @@ aiTraining: off                # on lets crawlers in that collect for training A
 
 inventory: [categories, tags, countries, locations]   # the overviews to make, or off; default: all that are used
 
+gear: on                       # makes /gear/, a timeline of your cameras and lenses; default: off, see below
+
 images:
   widths: [400, 800, 1600, 2400]
   quality: 80
@@ -272,6 +275,7 @@ cover: IMG_20190315_181005.jpg       # default: the first photo
 sort: date                           # or name
 draft: false
 watermark: false                     # default: true, when site.yml has a watermark
+gear: false                          # default: true; leaves photos by someone else out of /gear/
 photos:
   IMG_20190315_181005.jpg:
     title: Last light
@@ -282,6 +286,7 @@ photos:
     hidden: false
     featured: true                   # show it on the home page
     watermark: true                  # wins over that of the series
+    gear: true                       # wins over that of the series
     check: false                     # leave it out of "portfoliosis check"; also possible for the series
 ---
 Text about the event, in Markdown.
@@ -305,6 +310,38 @@ or `/locations/`. Every name there has a page with its series, newest first, suc
 - Do not write a `#` before a tag: YAML reads it as a comment.
 - `inventory: [tags, countries]` in `site.yml` makes only those overviews, and `inventory: off` none. Use that too when a folder or page
   of your site already has such an address.
+
+### Cameras and lenses
+
+With `gear: on` in `site.yml` the site gets the page `/gear/`, with a link in the footer: every camera and lens in order of first use, with
+the date of the first and last photo, links to those photos, the number of photos, and a block for each year that is stronger when you used it more.
+
+Only published photos count, so not drafts, hidden photos and photos that are not on the site. The dates are those in the photos;
+correct a wrong one with `date:` in `index.md`. `metadata:` has nothing to do with this page: photo pages stay as they are.
+
+Many photos do not have the full name of the lens: they say `50mm`, or even the name of a lens of another brand. List your lenses, and they win:
+
+```yaml
+gear:
+  lenses:                                      # with mm and f-number
+    - Canon 50mm f/1.8
+    - Sigma 50mm f/1.4
+    - Sigma 24-70mm f/2.8
+    - Canon 24-70mm f/2.8
+  cameras:                                     # the name in the photos: the name to show, or off
+    Canon EOS 5D Mark III: Canon 5D Mk3
+    iPhone 4S: off
+  names:                                       # the same for lenses, when the list is not enough
+    24.0 - 70.0 mm: Sigma 24-70mm f/2.8
+```
+
+- A photo that only says `50mm` and was taken at f/1.4 cannot be from the f/1.8, so it counts for the Sigma. One that fits several of your lenses
+  counts for none of them, and the build tells you.
+- Lenses that are not in your list are shown too, with the best name in the photos, or else the widest aperture that was used: `30mm f/1.4`.
+- `Sigma 50mm f/1.4` is every model of that lens. List both `Sigma 50mm f/1.4 EX DG HSM` and `Sigma 50mm f/1.4 DG HSM Art` to see them apart.
+- A photo without any lens name counts for a lens when only one is possible, but never as its first or last photo. A camera with
+  a fixed lens, such as a Fujifilm X100, is only in the list of cameras.
+- Photos by someone else: set `gear: false` in the `index.md` of the series, or for one photo.
 
 ## Home page
 

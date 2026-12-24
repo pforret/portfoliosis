@@ -30,6 +30,12 @@ test.each([
   ['metadata: { lens: true }', /"metadata" must be on or off/],
   ['inventory: tags', /"inventory" must be off, or a list/],
   ['inventory: [tags, years]', /"inventory" must be off, or a list/],
+  ['gear: maybe', /"gear" must be on or off/],
+  ['gear: [Canon]', /"gear" must be on, or have lines/],
+  ['gear: { lenses: Canon 50mm f/1.8 }', /"gear.lenses" must be a list/],
+  ['gear: { lenses: [Canon 50mm] }', /"Canon 50mm"; write a lens with its mm and f-number/],
+  ['gear: { lenses: [Canon f/1.8] }', /write a lens with its mm/],
+  ['gear: { names: { 50mm: } }', /"gear.names" needs a name after "50mm:", or off/],
   ['aiTraining: maybe', /"aiTraining" must be on or off/],
 ])('%s is refused', async (text, message) => {
   await expect(load(text)).rejects.toThrow(message);
@@ -84,4 +90,12 @@ test.each([['', 4], ['inventory: on', 4], ['inventory: off', 0], ['inventory: []
   const { config, warnings } = await load(text);
   expect(config.inventory).toHaveLength(expected);
   expect(warnings).toEqual([]);
+});
+
+test('cameras and lenses', async () => {
+  for (const text of ['', 'gear:', 'gear: off', 'gear: false']) expect((await load(text)).config.gear, text).toBeUndefined();
+  expect((await load('gear: on')).config.gear).toEqual({ cameras: new Map(), names: new Map(), lenses: [] });
+  const { config, warnings } = await load('gear:\n  cameras: { Canon EOS 40D: 40D, iPhone 4S: off }\n  lenses: [Canon 50mm f/1.8]\n  names: { 50mm: Fifty, 30mm: false }\n  filters: [x]\n');
+  expect(config.gear).toEqual({ cameras: new Map<string, unknown>([['canon eos 40d', '40D'], ['iphone 4s', false]]), names: new Map<string, unknown>([['50mm', 'Fifty'], ['30mm', false]]), lenses: ['Canon 50mm f/1.8'] });
+  expect(warnings).toEqual(['site.yml: unknown setting "gear.filters"']);
 });

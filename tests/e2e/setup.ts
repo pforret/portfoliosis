@@ -16,16 +16,18 @@ export default async function setup(): Promise<() => Promise<void>> {
     })),
   });
   const large = [[1600, 1067], [1067, 1600], [1600, 1600], [1600, 600]] as const;
-  const spacing = (name: string) => `title: Spacious\nbaseUrl: https://photos.example.com/\nimages: { widths: [400, 1600] }\ntheme: { spacing: ${name}, font: system }\n`;
+  const spacing = (name: string) => `title: Spacious\nbaseUrl: https://photos.example.com/\nimages: { widths: [400, 1600] }\ntheme: { spacing: ${name}, font: system }\ngear: on\n`;
+  // Only the first photo of a series, so that the order stays the same.
+  const taken = (year: number, model: string, lens: string) => ({ tags: { Make: 'Canon', Model: model, LensModel: lens, FNumber: 1.8, DateTimeOriginal: `${year}:05:01 12:00:00` } });
   const spacious = await makeSite({
     'site.yml': spacing('airy'),
     'site.single.yml': spacing('single'),
     'content/portfolio/2019/series/index.md': '---\nphotos:\n  p0.jpg: { featured: true }\n  p1.jpg: { featured: true }\n---\n',
-    'content/portfolio/2018/other/a.jpg': { width: 1600, height: 1067 },
+    'content/portfolio/2018/other/a.jpg': { width: 1600, height: 1067, ...taken(2005, 'Canon EOS 350D DIGITAL', 'EF50mm f/1.8 II') },
     'content/portfolio/2019/series/small.jpg': { width: 300, height: 200 },
     ...Object.fromEntries(Array.from({ length: 8 }, (_, i) => {
       const [width, height] = large[i % large.length]!;
-      return [`content/portfolio/2019/series/p${i}.jpg`, { width, height, colour: `hsl(${i * 45}, 50%, 40%)` }];
+      return [`content/portfolio/2019/series/p${i}.jpg`, { width, height, colour: `hsl(${i * 45}, 50%, 40%)`, ...(i === 0 && taken(2019, 'Canon EOS 5D Mark III', 'EF70-200mm f/2.8L IS III USM')) }];
     })),
   });
   await build(site);

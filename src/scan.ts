@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import { extname, join, parse as parsePath, relative } from 'node:path';
 import { loadCountries, type Countries } from './countries.ts';
-import { localDate, readMetadata } from './metadata.ts';
+import { localDate, readMetadata, type FileMeta } from './metadata.ts';
 import { fieldReader, parseFrontMatter, slugify, titleCase, type Fields } from './text.ts';
 import { ALL } from './urls.ts';
 import { SiteError, type Country, type Event, type Page, type Photo, type PhotoMeta, type Section } from './types.ts';
@@ -11,8 +11,8 @@ export const IMAGE = /\.(jpe?g|png|tiff?|webp)$/i;
 const YEAR = /^\d{4}$/;
 /** In content/, but copied to the root of the website as it is. */
 export const STATIC = 'static';
-const EVENT_KEYS = ['title', 'date', 'location', 'country', 'category', 'tags', 'description', 'cover', 'sort', 'draft', 'watermark', 'check', 'photos'];
-const PHOTO_KEYS = ['title', 'caption', 'alt', 'id', 'date', 'hidden', 'featured', 'watermark', 'check'];
+const EVENT_KEYS = ['title', 'date', 'location', 'country', 'category', 'tags', 'description', 'cover', 'sort', 'draft', 'watermark', 'gear', 'check', 'photos'];
+const PHOTO_KEYS = ['title', 'caption', 'alt', 'id', 'date', 'hidden', 'featured', 'watermark', 'gear', 'check'];
 const CROCKFORD = '0123456789abcdefghjkmnpqrstvwxyz';
 
 /**
@@ -103,12 +103,13 @@ async function readDraft(siteDir: string, section: string, year: string, name: s
   return { dir, where, section, year, slug: slugOf(name, where), name, data, body, files };
 }
 
-function buildPhotos(draft: Draft, metadata: Map<string, PhotoMeta>): Photo[] {
+function buildPhotos(draft: Draft, metadata: Map<string, FileMeta>): Photo[] {
   const ids = new Map<string, string>();
   // A title that several photos share is the name of the event, not of the photo.
   const titles = draft.files.map(({ source }) => metadata.get(source)?.title);
   const isShared = (title?: string) => title !== undefined && titles.indexOf(title) !== titles.lastIndexOf(title);
-  const marked = fieldReader(draft.data, `${draft.where}/index.md`).flag('watermark', true);
+  const ofEvent = fieldReader(draft.data, `${draft.where}/index.md`);
+  const [marked, counted] = [ofEvent.flag('watermark', true), ofEvent.flag('gear', true)];
   return draft.files.map(({ file, source, settings }) => {
     const where = `${draft.where}/index.md: photo "${file}"`;
     const read = fieldReader(settings, where);
@@ -120,7 +121,7 @@ function buildPhotos(draft: Draft, metadata: Map<string, PhotoMeta>): Photo[] {
     const date = localDate(dateText);
     if (dateText && !date) throw new SiteError(`${where}: date "${dateText}" must look like 2019-03-15 or 2019-03-15T22:10`);
     const [title, caption, alt] = [read.text('title'), read.text('caption'), read.text('alt')];
-    const { title: ownTitle, ...stored } = metadata.get(source) ?? { keywords: [] };
+    const { title: ownTitle, gear, ...stored }: PhotoMeta & Partial<FileMeta> = metadata.get(source) ?? { keywords: [] };
     const meta: PhotoMeta = {
       ...stored,
       ...(ownTitle && !isShared(ownTitle) && { title: ownTitle }),
@@ -128,7 +129,7 @@ function buildPhotos(draft: Draft, metadata: Map<string, PhotoMeta>): Photo[] {
       ...(title && { title }),
       ...(caption && { caption }),
     };
-    return { id, file, source, meta, ...(alt && { alt }), ...(read.flag('featured') && { featured: true as const }), ...(!read.flag('watermark', marked) && { unmarked: true as const }) };
+    return { id, file, source, meta, ...(alt && { alt }), ...(read.flag('featured') && { featured: true as const }), ...(!read.flag('watermark', marked) && { unmarked: true as const }), ...(read.flag('gear', counted) && gear && { gear }) };
   });
 }
 
@@ -149,7 +150,7 @@ function readPlace(read: ReturnType<typeof fieldReader>, where: string, countrie
   return repeated ? split(country) : { ...(location && { location }), country };
 }
 
-function buildEvent(draft: Draft, metadata: Map<string, PhotoMeta>, countries: Countries, warnings: string[]): Event {
+function buildEvent(draft: Draft, metadata: Map<string, FileMeta>, countries: Countries, warnings: string[]): Event {
   const where = `${draft.where}/index.md`;
   const read = fieldReader(draft.data, where);
   const photos = buildPhotos(draft, metadata);

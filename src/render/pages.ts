@@ -1,8 +1,8 @@
 import { entries, findGroup } from '../inventory.ts';
 import { titleCase } from '../text.ts';
-import type { Country, Event, Group, ImageSet, Kind, Page, Photo, Section, Shown, Variant } from '../types.ts';
+import type { Country, Event, Gear, GearLine, Group, ImageSet, Kind, Page, Photo, Section, Shown, Variant } from '../types.ts';
 import { paths } from '../urls.ts';
-import { altText, count, eventDate, facts, featuredPhotos, markdown, newestFirst, placeText, showDateTime, summary } from './format.ts';
+import { altText, count, eventDate, facts, featuredPhotos, markdown, newestFirst, placeText, showDate, showDateTime, summary } from './format.ts';
 import { html, raw, type Html } from './html.ts';
 import { layout, type Context, type Script } from './layout.ts';
 
@@ -194,6 +194,43 @@ export function groupPage(context: Context, group: Group): string {
 <h1>${kind === 'countries' && country ? flagged(context, country) : name}</h1>
 <p class="facts">${join([kind === 'locations' && links(context, cover, 'countries')[0], series(group)], ' · ')}</p></div>
 ${eventGrid(context, events, 'h2', true)}`,
+  );
+}
+
+/** One block for each year, stronger with more photos; the line of text above it says the same in words. */
+function gearList(context: Context, title: string, lines: GearLine[], years: string[]): Html {
+  const { urls, site } = context;
+  const most = Math.max(...lines.flatMap(({ years: used }) => [...used.values()]));
+  const day = ({ event, photo }: Shown, which: string) =>
+    html`<a href="${urls.path(paths.photo(event, photo))}"><span class="hidden">${which} photo: </span>${showDate(photo.meta.date!, site.config.lang)}</a>`;
+  return html`<section class="gear">
+<h2>${title}</h2>
+<ul>${lines.map(({ name, total, years: used, first, last }) => html`
+<li><div><h3>${name}</h3>
+<p class="facts">${first && last && html`${day(first, 'First')}${first.photo.meta.date!.slice(0, 10) !== last.photo.meta.date!.slice(0, 10) && html` – ${day(last, 'Last')}`} · `}${count(total, 'photo')}</p></div>
+${first && html`<div class="years" aria-hidden="true">${years.map((year) => {
+  const photos = used.get(year);
+  return photos ? html`<i style="opacity:${(0.35 + 0.65 * Math.sqrt(photos / most)).toFixed(2)}"></i>` : html`<b></b>`;
+})}</div>`}</li>`)}
+</ul>
+${years.length > 0 && html`<p class="scale" aria-hidden="true"><span>${years[0]}</span>${years.length > 1 && html`<span>${years.at(-1)}</span>`}</p>`}
+</section>
+`;
+}
+
+/** Cameras and lenses in order of first use, on one scale of years. */
+export function gearPage(context: Context, { cameras, lenses }: Gear): string {
+  const { site } = context;
+  const used = [...cameras, ...lenses].flatMap(({ years }) => [...years.keys()]).sort();
+  const start = Number(used[0]);
+  const years = used.length ? Array.from({ length: Number(used.at(-1)) - start + 1 }, (_, i) => String(start + i)) : [];
+  const cover = newestFirst(site)[0]!;
+  return layout(
+    context,
+    { path: paths.gear, title: 'Gear', description: `Cameras and lenses · ${site.config.title}`, section: paths.gear, image: { event: cover, photo: cover.cover } },
+    html`<div class="heading"><h1>Gear</h1>
+<p class="facts">Cameras and lenses in the photos on this site, in order of first use</p></div>
+${cameras.length > 0 && gearList(context, 'Cameras', cameras, years)}${lenses.length > 0 && gearList(context, 'Lenses', lenses, years)}`,
   );
 }
 

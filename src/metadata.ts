@@ -1,6 +1,6 @@
 import { cpus } from 'node:os';
 import { ExifTool } from 'exiftool-vendored';
-import type { LocalDate, PhotoMeta } from './types.ts';
+import type { LocalDate, PhotoMeta, RawGear } from './types.ts';
 
 /** Checks the parts of a date and returns it as local text; never goes through a time zone. */
 export function localDate(text: unknown): LocalDate | undefined {
@@ -24,6 +24,7 @@ export function dateFromFilename(file: string): LocalDate | undefined {
 }
 
 type RawTags = Record<string, unknown>;
+export type FileMeta = PhotoMeta & { gear: RawGear };
 
 const text = (value: unknown): string | undefined => {
   if (typeof value !== 'string' && typeof value !== 'number') return undefined;
@@ -69,15 +70,30 @@ export function photoMeta(tags: RawTags, file: string): PhotoMeta {
   };
 }
 
+/** Everything that can say which camera and lens it was; kept apart from what the pages show. */
+export function rawGear(tags: RawTags): RawGear {
+  const fields = {
+    make: text(tags.Make),
+    model: text(tags.Model),
+    lensModel: text(tags.LensModel),
+    lens: text(tags.Lens),
+    lensId: text(tags.LensID),
+    mm: positive(tags.FocalLength),
+    f: positive(tags.FNumber),
+  };
+  return Object.fromEntries(Object.entries(fields).filter(([, value]) => value)) as RawGear;
+}
+
 /** Reads metadata for all files. The ExifTool process is always stopped, or the CLI would never exit. */
-export async function readMetadata(files: { source: string; file: string }[]): Promise<Map<string, PhotoMeta>> {
-  const result = new Map<string, PhotoMeta>();
+export async function readMetadata(files: { source: string; file: string }[]): Promise<Map<string, FileMeta>> {
+  const result = new Map<string, FileMeta>();
   if (!files.length) return result;
   const exiftool = new ExifTool({ maxProcs: Math.min(4, cpus().length) });
   try {
     await Promise.all(
       files.map(async ({ source, file }) => {
-        result.set(source, photoMeta((await exiftool.read(source)) as unknown as RawTags, file));
+        const tags = (await exiftool.read(source)) as unknown as RawTags;
+        result.set(source, { ...photoMeta(tags, file), gear: rawGear(tags) });
       }),
     );
   } finally {
