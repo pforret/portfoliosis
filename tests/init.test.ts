@@ -29,7 +29,7 @@ test('the answers become a site that builds without warnings', async () => {
   expect(said).toEqual([]);
   expect(await createSite(answers)).toEqual({ eventDir: join(site, 'content/2019/ete-a-paris'), copied: 2, skipped: ['c.heic'], install: true });
   expect(await files(site)).toEqual(['.gitignore', ...['B.JPG', 'a.jpg', 'index.md'].map((file) => `content/2019/ete-a-paris/${file}`), 'package.json', 'site.yml', 'wrangler.jsonc']);
-  expect(await readFile(join(site, 'package.json'), 'utf8')).toMatch(/"name": "weddingphotos-com"[\s\S]*"check": "portfoliosis check"[\s\S]*"deploy": "portfoliosis deploy"[\s\S]*#semver:\^\d/);
+  expect(await readFile(join(site, 'package.json'), 'utf8')).toMatch(/"name": "weddingphotos-com"[\s\S]*"check": "portfoliosis check"[\s\S]*"fix": "portfoliosis fix"[\s\S]*"deploy": "portfoliosis deploy"[\s\S]*#semver:\^\d/);
 
   expect((await build(site)).warnings).toEqual([]);
   const page = await readFile(join(site, 'public/2019/ete-a-paris/index.html'), 'utf8');

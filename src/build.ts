@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { loadConfig } from './config.ts';
 import { feed } from './feed.ts';
 import { drawingFont } from './fonts.ts';
-import { makeImages, pool } from './images.ts';
+import { clearImages, makeImages, pool } from './images.ts';
 import type { Context } from './render/layout.ts';
 import { escape } from './render/html.ts';
 import type { Progress } from './progress.ts';
@@ -24,26 +24,37 @@ const MB = 1024 * 1024;
 
 export const PREVIEW = join('.cache', 'preview');
 
-/** `preview` builds for `serve`, in .cache/, so that public/ only changes with a real build. */
-export type BuildOptions = { configFile?: string; out?: string; preview?: boolean; progress?: (progress: Progress) => void };
+/** `preview` builds for `serve`, in .cache/, so that public/ only changes with a real build. `fresh` makes all photos again. */
+export type BuildOptions = { configFile?: string; out?: string; preview?: boolean; fresh?: boolean; progress?: (progress: Progress) => void };
 export type BuildResult = { outDir: string; pages: number; photos: number; encoded: number; bytes: number; warnings: string[] };
 
-export async function build(siteDir: string, { configFile, out = 'public', preview = false, progress }: BuildOptions = {}): Promise<BuildResult> {
-  progress?.({ step: 'read' });
+/** Everything that a build reads before it writes something. `texts`, by path, are read in place of those index.md files. */
+export async function readSite(siteDir: string, { configFile, out = 'public', preview = false }: BuildOptions, texts?: Map<string, string>) {
   const { config, warnings } = await loadConfig(siteDir, configFile);
   const outDir = await checkOutDir(siteDir, preview ? PREVIEW : out, preview);
   await checkLayout(siteDir);
   const originals = await findOriginals(siteDir);
 
-  const sections = await scanContent(siteDir, warnings);
+  const sections = await scanContent(siteDir, warnings, texts);
   const pages = await scanPages(siteDir, sections, warnings);
   const site: Site = { config, sections, pages, warnings };
   const events = sections.flatMap((section) => section.years.flatMap((year) => year.events));
   const photos = events.flatMap((event) => event.photos.map((photo) => ({ photo, mark: markFor(config, event, photo) })));
   if (!photos.length) throw new SiteError(`No photos found; put them in ${join(siteDir, 'content', '2019', 'name-of-series')}`);
+  return { site, outDir, originals, photos };
+}
+
+export async function build(siteDir: string, options: BuildOptions = {}): Promise<BuildResult> {
+  const { progress, fresh = false } = options;
+  progress?.({ step: 'read' });
+  const { site, outDir, originals, photos } = await readSite(siteDir, options);
+  const { config, sections, pages, warnings } = site;
 
   const font = markFont(config);
   if (font && photos.some(({ mark }) => mark)) await loadFont(font, await drawingFont(font, join(siteDir, '.cache')));
+
+  // Not earlier: a mistake in the settings or content must not cost the cache.
+  if (fresh) await clearImages(join(siteDir, '.cache'));
 
   let encoded = 0;
   let done = 0;
@@ -53,7 +64,7 @@ export async function build(siteDir: string, { configFile, out = 'public', previ
     photo.images = made.images;
     if (made.encoded) encoded++;
     done++;
-    progress?.({ step: 'photos', done, total: photos.length, made: encoded, file: relative(join(siteDir, 'content'), photo.source) });
+    progress?.({ step: 'photos', done, total: photos.length, made: encoded, file: relative(join(siteDir, 'content'), photo.source), sizes: made.images.variants.map(({ longEdge }) => longEdge) });
   });
   progress?.({ step: 'pages' });
 

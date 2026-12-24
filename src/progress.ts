@@ -1,7 +1,7 @@
 import { basename } from 'node:path';
 
-/** What a build is doing. `made` counts the photos that were not in the cache; `measure` is for `check`, which makes no images. */
-export type Progress = { step: 'read' } | { step: 'photos'; done: number; total: number; made: number; file?: string; measure?: true } | { step: 'pages' };
+/** What a build is doing. `made` counts the photos that were not in the cache; `measure` is for `check`, which makes no images. `sizes` are the long edges of the photo. */
+export type Progress = { step: 'read' } | { step: 'photos'; done: number; total: number; made: number; file?: string; sizes?: number[]; measure?: true } | { step: 'pages' };
 
 type Output = { isTTY?: boolean; columns?: number; write: (text: string) => unknown };
 /** Between two lines about photos, where a line cannot be replaced, such as in a log file. */

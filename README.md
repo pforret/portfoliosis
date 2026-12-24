@@ -65,6 +65,7 @@ a new middle number (0.3 → 0.4) can need changes to your site; `npm update` do
 npx portfoliosis init      # makes a new site, by asking questions
 npx portfoliosis index     # makes or completes the index.md of every series
 npx portfoliosis check     # lists photos that may be better removed
+npx portfoliosis fix       # removes deleted photos from index.md, and makes all images again
 npx portfoliosis serve     # shows the site, and follows every change
 npx portfoliosis build     # makes the website in public/
 npx portfoliosis push      # commits the site and pushes it, after you say yes
@@ -73,6 +74,18 @@ npx portfoliosis deploy    # build + push
 
 They work in the folder of the site and in every folder inside it, or on another one: `npx portfoliosis build ~/sites/photos`.
 Inside a series, `index` and `check` only do that series.
+
+`fix` is for after you delete photos, or when an image looks wrong. It removes the photos that are no longer there from every
+`index.md`, with their captions, and also a `cover:` that is gone. Then it builds the website with all images made again, so on a
+large site it takes a while. It names every photo that it removes or makes, and never touches the photos themselves. In a series without any
+photo left, `index.md` stays as it is. Inside a series, only that `index.md` is cleaned, but all images are made again.
+
+With `--dry-run`, `index` and `fix` show what they would do, without changing anything:
+
+```bash
+npx portfoliosis index --dry-run
+npx portfoliosis fix --dry-run     # or: npm run fix -- --dry-run
+```
 
 `check` helps you to select. It names the photos that may be too blurry, flat, dark or overexposed, the blurriest of each
 series first, and never changes or removes anything. It is advice: it does not know what a photo is about, so expect soft photos

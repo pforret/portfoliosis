@@ -27,9 +27,9 @@ export async function chooseSeries(siteDir: string, folder: string, warnings: st
 
 /**
  * Makes or completes the index.md of every series in or below `folder`: a line for every photo, ready for captions.
- * What is there already is never changed.
+ * What is there already is never changed. With `dryRun` nothing is written, and the results are the same.
  */
-export async function indexSeries(siteDir: string, folder = siteDir): Promise<{ results: Indexed[]; warnings: string[] }> {
+export async function indexSeries(siteDir: string, folder = siteDir, dryRun = false): Promise<{ results: Indexed[]; warnings: string[] }> {
   const warnings: string[] = [];
   const results: Indexed[] = [];
   for (const { dir, name } of await chooseSeries(siteDir, folder, warnings)) {
@@ -40,13 +40,13 @@ export async function indexSeries(siteDir: string, folder = siteDir): Promise<{ 
     const path = join(dir, index ?? 'index.md');
     const where = relative(siteDir, path);
     if (!index) {
-      await writeFile(path, await newIndex(dir, name, photos), { flag: 'wx' });
+      if (!dryRun) await writeFile(path, await newIndex(dir, name, photos), { flag: 'wx' });
       results.push({ file: where, created: true, added: photos, missing: [] });
       continue;
     }
     const text = await readFile(path, 'utf8');
     const { text: updated, added, missing } = addPhotos(text, photos, where);
-    if (updated !== text) await writeFile(path, updated);
+    if (updated !== text && !dryRun) await writeFile(path, updated);
     results.push({ file: where, created: false, added, missing });
   }
   return { results, warnings };
@@ -117,24 +117,84 @@ export function addPhotos(text: string, photos: string[], where: string): { text
   return { text: updated, added, missing };
 }
 
+/** Cuts photos that are not in `photos` from the text, with their settings, and a cover that is not there. Like addPhotos(), it leaves the rest as it was. */
+export function removePhotos(text: string, photos: string[], where: string): { text: string; removed: string[]; cover?: string } {
+  const before = parseFrontMatter(text, where);
+  const read = fieldReader(before.data, where);
+  const listed = read.map('photos');
+  const isGone = (name: string) => !photos.some((file) => file.toLowerCase() === name.toLowerCase());
+  const removed = Object.keys(listed).filter(isGone);
+  const coverName = read.text('cover');
+  const cover = coverName && isGone(coverName) ? coverName : undefined;
+  const match = FRONT_MATTER.exec(text);
+  if (!match || (!removed.length && !cover)) return { text, removed };
+
+  const start = match[0].indexOf('\n') + 1;
+  const yaml = match[1]!;
+  const { yaml: kept, open } = cutLines(yaml, removed, cover !== undefined, where);
+  let rest = text.slice(start + yaml.length);
+  // The line break before the closing --- belonged to the last line; when nothing is left it would be an empty line.
+  if (open && !kept) rest = rest.replace(/^\r?\n/, '');
+  const updated = text.slice(0, start) + (open ? kept.replace(/\r?\n$/, '') : kept) + rest;
+
+  // Whatever the layout of the file was: only these photos and the cover may be gone.
+  const wanted: Fields = { ...before.data, photos: Object.fromEntries(Object.entries(listed).filter(([name]) => !removed.includes(name))) };
+  if (cover) delete wanted.cover;
+  let after: typeof before | undefined;
+  try {
+    after = parseFrontMatter(updated, where);
+  } catch {
+    // Reported below.
+  }
+  // "photos:" without anything below it is read as null.
+  if (!after || after.body !== before.body || !isDeepStrictEqual({ ...after.data, photos: after.data.photos ?? {} }, wanted)) {
+    const names = [...removed, ...(cover ? [`"cover: ${cover}"`] : [])].join(', ');
+    throw new SiteError(`${where}: could not remove deleted photos without changing the rest. Remove them by hand: ${names}`);
+  }
+  return { text: updated, removed, ...(cover && { cover }) };
+}
+
+/** Removes the lines of these photos, and of the cover. `open` tells that the last line went, which had no line break of its own. */
+function cutLines(yaml: string, names: string[], cover: boolean, where: string): { yaml: string; open: boolean } {
+  const root = parseDocument(yaml).contents;
+  const settings = isMap(root) && !root.flow ? root.items : [];
+  const photos = settings.find((item) => String(item.key) === 'photos')?.value;
+  if (names.length && isMap(photos) && photos.flow) {
+    throw new SiteError(`${where}: "photos" is written as { ... }; put every photo on a line of its own, so that deleted ones can be removed: ${names.join(', ')}`);
+  }
+  const cuts = [
+    ...settings.filter((item) => cover && String(item.key) === 'cover'),
+    ...(isMap(photos) ? photos.items.filter((item) => names.includes(String(item.key))) : []),
+  ].map(({ key, value }) => ({
+    from: yaml.lastIndexOf('\n', (key as { range: [number, number, number] }).range[0] - 1) + 1,
+    to: lineEnd(yaml, Math.max(rangeEnd(key), rangeEnd(value))),
+  }));
+  let kept = yaml;
+  for (const { from, to } of cuts.sort((a, b) => b.from - a.from)) kept = kept.slice(0, from) + kept.slice(to);
+  return { yaml: kept, open: cuts.some(({ to }) => to === yaml.length) && !yaml.endsWith('\n') };
+}
+
+/** Where the line of this position ends, after its line break. */
+function lineEnd(yaml: string, from: number): number {
+  if (from > 0 && yaml[from - 1] === '\n') return from;
+  const end = yaml.indexOf('\n', from);
+  return end < 0 ? yaml.length : end + 1;
+}
+
+const rangeEnd = (node: unknown): number => (node as { range?: [number, number, number] } | null)?.range?.[1] ?? 0;
+
 /** Where new photos go in the YAML: after the last photo, or at the end when there are none. */
 function insertion(yaml: string, added: string[], where: string): { at: number; lines: string } {
   const root = parseDocument(yaml).contents;
   const pair = isMap(root) ? root.items.find((item) => String(item.key) === 'photos') : undefined;
   if (!pair) return { at: yaml.length, lines: `photos:\n${entries(added, '  ')}` };
-  const lineEnd = (from: number) => {
-    if (from > 0 && yaml[from - 1] === '\n') return from;
-    const end = yaml.indexOf('\n', from);
-    return end < 0 ? yaml.length : end + 1;
-  };
-  const rangeEnd = (node: unknown) => (node as { range?: [number, number, number] } | null)?.range?.[1] ?? 0;
   if (!isMap(pair.value) || !pair.value.items.length) {
     if (isMap(pair.value)) throw new SiteError(`${where}: remove the { } after "photos:", so that photos can be added below it`);
-    return { at: lineEnd(Math.max(rangeEnd(pair.key), rangeEnd(pair.value))), lines: entries(added, '  ') };
+    return { at: lineEnd(yaml, Math.max(rangeEnd(pair.key), rangeEnd(pair.value))), lines: entries(added, '  ') };
   }
   if (pair.value.flow) throw new SiteError(`${where}: "photos" is written as { ... }; put every photo on a line of its own, so that others can be added`);
   const first = (pair.value.items[0]!.key as { range: [number, number, number] }).range[0];
   const indent = yaml.slice(yaml.lastIndexOf('\n', first - 1) + 1, first);
   const last = pair.value.items.at(-1)!;
-  return { at: lineEnd(Math.max(rangeEnd(last.key), rangeEnd(last.value))), lines: entries(added, /^ *$/.test(indent) ? indent : '  ') };
+  return { at: lineEnd(yaml, Math.max(rangeEnd(last.key), rangeEnd(last.value))), lines: entries(added, /^ *$/.test(indent) ? indent : '  ') };
 }

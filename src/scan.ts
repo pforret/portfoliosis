@@ -64,11 +64,11 @@ type Draft = {
   files: { file: string; source: string; settings: Fields }[];
 };
 
-async function readDraft(siteDir: string, section: string, year: string, name: string, dir: string, warnings: string[]): Promise<Draft | undefined> {
+async function readDraft(siteDir: string, section: string, year: string, name: string, dir: string, warnings: string[], texts?: Map<string, string>): Promise<Draft | undefined> {
   const where = relative(siteDir, dir);
   const indexFile = (await list(dir, 'files')).find((file) => file.toLowerCase() === 'index.md');
   const { data, body } = indexFile
-    ? parseFrontMatter(await readFile(join(dir, indexFile), 'utf8'), `${where}/${indexFile}`)
+    ? parseFrontMatter(texts?.get(join(dir, indexFile)) ?? (await readFile(join(dir, indexFile), 'utf8')), `${where}/${indexFile}`)
     : { data: {}, body: '' };
   const read = fieldReader(data, `${where}/index.md`);
   for (const key of read.unknownKeys(EVENT_KEYS)) warnings.push(`${where}/index.md: unknown setting "${key}"`);
@@ -201,7 +201,8 @@ export async function findEvents(siteDir: string, warnings: string[]): Promise<E
   return found;
 }
 
-export async function scanContent(siteDir: string, warnings: string[]): Promise<Section[]> {
+/** `texts`, by path, are read in place of those index.md files. */
+export async function scanContent(siteDir: string, warnings: string[], texts?: Map<string, string>): Promise<Section[]> {
   const drafts: Draft[] = [];
   const sections = new Map<string, { slug: string; title: string }>();
   const paths = new Map([['assets', 'the style sheet folder']]);
@@ -213,7 +214,7 @@ export async function scanContent(siteDir: string, warnings: string[]): Promise<
       claim(paths, path, folder || 'the overview of all years', (other) => `content: "${other}" and "${folder || 'the overview of all years'}" get the same URL (/${path}/)`);
       sections.set(folder, { slug: section, title: titleCase(folder || ALL) });
     }
-    const draft = await readDraft(siteDir, section, year, name, dir, warnings);
+    const draft = await readDraft(siteDir, section, year, name, dir, warnings, texts);
     if (!draft) continue;
     const path = [section, year, draft.slug].filter(Boolean).join('/');
     claim(paths, path, draft.where, (other) => `"${other}" and "${draft.where}" get the same URL (/${path}/)`);

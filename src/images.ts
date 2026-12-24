@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { cpus } from 'node:os';
 import { basename, join } from 'node:path';
 import sharp from 'sharp';
@@ -72,6 +72,16 @@ export async function makeImages(source: string, cacheDir: string, options: Imag
   } finally {
     await rm(work, { recursive: true, force: true });
   }
+}
+
+/** Removes all photos from the cache, also half-made and unused ones. Fonts, the preview of `serve` and the files of `check` stay. */
+export async function clearImages(cacheDir: string): Promise<void> {
+  const entries = await readdir(cacheDir, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return [];
+    throw error;
+  });
+  const folders = entries.filter((entry) => entry.isDirectory() && /^([0-9a-f]{24}|tmp-.*)$/.test(entry.name));
+  await pool(folders, ({ name }) => rm(join(cacheDir, name), { recursive: true, force: true }));
 }
 
 /** Runs the work for all items, at most one per CPU at a time. */
