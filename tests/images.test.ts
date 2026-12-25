@@ -42,7 +42,7 @@ describe('published images', () => {
 
   test('have no serial number, thumbnail or other metadata', async () => {
     const images = (await files(join(dir, 'public'))).filter((file) => /\.(webp|jpe?g|png|tiff?)$/.test(file));
-    expect(images).toHaveLength(4 + 1 + 2 + 1);
+    expect(images).toHaveLength(4 + 1 + 2 + 1 + 1); // the last one is the contact sheet
     await new ExifToolRun().use(async (tool) => {
       for (const file of images) {
         const path = join(dir, 'public', file);

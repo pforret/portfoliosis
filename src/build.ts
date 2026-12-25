@@ -18,6 +18,7 @@ import type { Progress } from './progress.ts';
 import { prepareTheme } from './theme.ts';
 import { eventPage, gearPage, groupPage, homePage, inventoryPage, notFoundPage, photoPage, sectionPage, textPage, yearPage } from './render/pages.ts';
 import { robots } from './robots.ts';
+import { makeSheets } from './sheet.ts';
 import { IMAGE, scanContent, scanPages, STATIC } from './scan.ts';
 import { SiteError, type Site } from './types.ts';
 import { loadFont, markFont, markFor } from './watermark.ts';
@@ -99,7 +100,9 @@ export async function build(siteDir: string, options: BuildOptions = {}): Promis
   const found = ['favicon.svg', 'favicon.png', 'favicon.ico'].find((file) => copies.has(file));
   const favicon = config.theme.favicon ?? (found && `/${found}`);
   const urls = makeUrls(config.baseUrl);
-  const context: Context = { site, urls, cssPath, scriptPaths, lightbox, flags, preload: theme.preload, icons: theme.icons, background: theme.background, ...(favicon && { favicon }) };
+  const sheets = await makeSheets(site, join(siteDir, '.cache'), theme.background);
+  for (const { file, hash } of sheets.values()) copies.set(outputFile(paths.sheet(hash)), file);
+  const context: Context = { site, urls, cssPath, scriptPaths, lightbox, flags, sheets, preload: theme.preload, icons: theme.icons, background: theme.background, ...(favicon && { favicon }) };
 
   const add = (path: string, content: string) => {
     const file = outputFile(path);

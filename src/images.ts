@@ -74,13 +74,13 @@ export async function makeImages(source: string, cacheDir: string, options: Imag
   }
 }
 
-/** Removes all photos from the cache, also half-made and unused ones. Fonts, the preview of `serve` and the files of `check` stay; fix() removes the page of `check` itself. */
+/** Removes all photos and contact sheets from the cache, also half-made and unused ones. Fonts, the preview of `serve` and the files of `check` stay; fix() removes the page of `check` itself. */
 export async function clearImages(cacheDir: string): Promise<void> {
   const entries = await readdir(cacheDir, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
     if (error.code === 'ENOENT') return [];
     throw error;
   });
-  const folders = entries.filter((entry) => entry.isDirectory() && /^([0-9a-f]{24}|tmp-.*)$/.test(entry.name));
+  const folders = entries.filter((entry) => entry.isDirectory() && /^((sheet-)?[0-9a-f]{24}|tmp-.*)$/.test(entry.name));
   await pool(folders, ({ name }) => rm(join(cacheDir, name), { recursive: true, force: true }));
 }
 

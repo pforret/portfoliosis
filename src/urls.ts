@@ -33,6 +33,7 @@ export const paths = {
   photo: (event: Event, photo: Photo) => `${paths.event(event)}${photo.id}`,
   variant: (event: Event, photo: Photo, variant: Variant) => `${paths.event(event)}img/${photo.id}-${variant.longEdge}.webp`,
   preview: (event: Event, photo: Photo) => `${paths.event(event)}img/${photo.id}-preview.jpg`,
+  sheet: (hash: string) => `/assets/social-${hash}.jpg`,
   inventory: (kind: Kind) => `/${kind}/`,
   group: ({ kind, slug }: Pick<Group, 'kind' | 'slug'>) => `/${kind}/${slug}/`,
   gear: '/gear/',

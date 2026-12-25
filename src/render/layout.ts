@@ -1,4 +1,5 @@
 import type { Photo, Event, Site } from '../types.ts';
+import { SHEET, type Sheet } from '../sheet.ts';
 import { titleCase } from '../text.ts';
 import { paths, type Urls } from '../urls.ts';
 import { markdown } from './format.ts';
@@ -18,6 +19,8 @@ export type Context = {
   /** SVG code of the icons, by the name used in site.yml. */
   icons: Map<string, string>;
   background: string;
+  /** The social images with several photos, by the path of their page. */
+  sheets: Map<string, Sheet>;
   favicon?: string;
 };
 
@@ -87,7 +90,11 @@ export function layout(context: Context, page: PageInfo, main: Html): string {
     ...(site.gear ? [{ title: 'Gear', path: paths.gear }] : []),
   ];
   const href = (url: string) => (url.startsWith('/') ? urls.path(url) : url);
+  const sheet = context.sheets.get(page.path);
   const preview = page.image?.photo.images?.preview;
+  const social = sheet
+    ? { path: paths.sheet(sheet.hash), ...SHEET }
+    : page.image && preview && { path: paths.preview(page.image.event, page.image.photo), width: preview.width, height: preview.height };
   const scripts = [page.script ?? []].flat();
 
   return `<!doctype html>\n${html`<html lang="${config.lang}" data-scheme="${theme.scheme}"${theme.spacing !== 'tight' && html` data-spacing="${theme.spacing}"`}>
@@ -111,9 +118,9 @@ ${favicon?.endsWith('.png') && html`<link rel="apple-touch-icon" href="${urls.pa
 <meta property="og:type" content="website">
 <meta property="og:url" content="${urls.absolute(page.path)}">
 ${page.description && html`<meta property="og:description" content="${page.description}">`}
-${page.image && preview && html`<meta property="og:image" content="${urls.absolute(paths.preview(page.image.event, page.image.photo))}">
-<meta property="og:image:width" content="${preview.width}">
-<meta property="og:image:height" content="${preview.height}">
+${social && html`<meta property="og:image" content="${urls.absolute(social.path)}">
+<meta property="og:image:width" content="${social.width}">
+<meta property="og:image:height" content="${social.height}">
 <meta name="twitter:card" content="summary_large_image">`}
 ${page.expect && html`<link rel="expect" href="#${page.expect}" blocking="render">`}
 ${COVER_SCRIPT}

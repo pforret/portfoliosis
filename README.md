@@ -10,6 +10,7 @@ of plain files: nothing to hack, nothing to update.
   blurred placeholder
 - Lightbox with slideshow and transitions, a banner of new events, and an RSS feed
 - Dates and keywords read from the photos
+- A contact sheet of several photos when a page is shared on Facebook, LinkedIn, X or in a chat
 - Overviews by tag, category, country and location, with flags
 - A timeline of your cameras and lenses
 - Dark or light, chosen per site
@@ -353,6 +354,17 @@ The home page shows the banner of the newest events, the description of the site
 Mark your best photos with `featured: true` in the `index.md` of their event, and the home page shows those
 instead of the covers: one grid of photos from all events, newest first, that opens in the lightbox. The events
 stay in the menu and in the banner.
+
+## Social images
+
+When someone shares a page with several photos, Facebook, LinkedIn, X and most chat apps show a contact sheet of 1200x630
+with 2 to 9 of them, never cropped, on the background colour of your site. For a series that is its cover and photos from the
+rest of the series; for the home page your `featured` photos, or else the covers of the newest series. The page of one photo
+shows that photo. The watermark is on them too.
+
+These sites keep an image for days after they first see a page. To refresh it, enter the address in the
+[Sharing Debugger](https://developers.facebook.com/tools/debug/) of Facebook or the
+[Post Inspector](https://www.linkedin.com/post-inspector/) of LinkedIn.
 
 ## Lightbox and slideshow
 
