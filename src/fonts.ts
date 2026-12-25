@@ -9,14 +9,14 @@ export type Font = { family: string; faces: Face[]; dir: string; preload?: strin
 /** Google sends the compact woff2 format only to browsers that it knows. */
 const BROWSER = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
 
-async function download(family: string, url: string, get: typeof fetch, headers: Record<string, string>): Promise<Response> {
+async function download(family: string, url: string, get: typeof fetch, headers: Record<string, string>, unknown = `Google Fonts has no font "${family}". Check the exact name on https://fonts.google.com, capitals included.`): Promise<Response> {
   let response: Response;
   try {
     response = await get(url, { headers, signal: AbortSignal.timeout(20_000) });
   } catch (error) {
     throw new SiteError(`Cannot download the font "${family}": ${(error as Error).message}. This needs internet access once; after that the font is kept in .cache/.`);
   }
-  if (response.status === 400) throw new SiteError(`Google Fonts has no font "${family}". Check the exact name on https://fonts.google.com, capitals included.`);
+  if (response.status === 400) throw new SiteError(unknown);
   if (!response.ok) throw new SiteError(`Cannot download the font "${family}": Google answered ${response.status}`);
   return response;
 }
@@ -27,11 +27,14 @@ const cssUrl = (family: string, options = '') => `https://fonts.googleapis.com/c
  * Downloads a Google font once for drawing on photos, and returns the file. The woff2 files for browsers
  * cannot be used for that; Google sends one complete TrueType file to a program that is not a browser.
  */
-export async function drawingFont(family: string, cacheDir: string, get: typeof fetch = fetch): Promise<string> {
+export async function drawingFont(family: string, cacheDir: string, italic = false, get: typeof fetch = fetch): Promise<string> {
   const slug = slugify(family);
-  const file = join(cacheDir, 'fonts', `${slug}.ttf`);
+  const file = join(cacheDir, 'fonts', `${slug}${italic ? '.italic' : ''}.ttf`);
   if (await access(file).then(() => true, () => false)) return file;
-  const css = await (await download(family, cssUrl(family), get, {})).text();
+  // Google gives the same answer for an unknown font and for one without an italic.
+  const css = await (italic
+    ? await download(family, cssUrl(family, ':ital@1'), get, {}, `Google Fonts has no italic of the font "${family}". Remove "italic" from the watermark in site.yml, or check the font on https://fonts.google.com.`)
+    : await download(family, cssUrl(family), get, {})).text();
   const url = /url\((https:\/\/fonts\.gstatic\.com\/[^)]+)\)\s*format\('truetype'\)/.exec(css)?.[1];
   if (!url) throw new SiteError(`Google Fonts sent no usable file for "${family}"`);
   const data = Buffer.from(await (await download(family, url, get, {})).arrayBuffer());

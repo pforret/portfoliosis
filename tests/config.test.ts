@@ -69,7 +69,13 @@ describe('watermark', () => {
     expect(warnings).toEqual(['site.yml: unknown setting "watermark.angle"']);
   });
 
+  test('italic is only there when it is on', async () => {
+    for (const value of ['on', 'true']) expect((await load(`watermark: { text: x, italic: ${value} }`)).config.watermark, value).toHaveProperty('italic', true);
+    for (const value of ['off', 'false', '']) expect((await load(`watermark: { text: x, italic: ${value} }`)).config.watermark, value).not.toHaveProperty('italic');
+  });
+
   test.each([
+    ['watermark: { text: x, italic: slanted }', /"watermark.italic" must be on or off/],
     ['watermark: hello', /at least a "text"/],
     ['watermark: { position: South }', /"watermark.text" is required/],
     ['watermark:\n  text: {year}', /in quotes/],

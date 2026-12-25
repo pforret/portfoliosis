@@ -38,6 +38,8 @@ export type Watermark = {
   position: (typeof POSITIONS)[number];
   /** A Google Fonts family. */
   font?: string;
+  /** Only there when it is on, because every setting is part of the key of the cached photos. */
+  italic?: true;
   size: number;
   color: string;
   shadow?: string;

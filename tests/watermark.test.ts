@@ -97,8 +97,14 @@ describe('drawing', () => {
     expect(narrow[0]).toBeLessThan(Math.min(...usual) * 0.9);
   });
 
+  test('italic is drawn in the font of the system too', async () => {
+    const draw = async (italic?: true) => (await overlay(mark({ italic }), 900, 600)).input;
+    expect((await draw(true)).equals(await draw())).toBe(false);
+  });
+
   test('a missing font or character is an error, never another font', async () => {
     await loadFont('Fjalla One', FONT);
+    await expect(overlay(mark({ font: 'Fjalla One', italic: true }), 900, 600)).rejects.toThrow(/"Fjalla One italic" is not loaded/);
     await expect(overlay(mark({ font: 'Nunito' }), 900, 600)).rejects.toThrow(/"Nunito" is not loaded/);
     await expect(overlay(mark({ font: 'Fjalla One', text: '2019 漢' }), 900, 600)).rejects.toThrow(/has no "漢"/);
   });
@@ -120,24 +126,33 @@ describe('the font for drawing', () => {
   const google = (calls: string[]) => (async (input: string, init: RequestInit) => {
     calls.push(input);
     expect(JSON.stringify(init.headers)).not.toMatch(/mozilla/i);
-    if (input.includes('No+Such')) return new Response('', { status: 400 });
+    if (input.includes('No+Such') || input.includes('Fjalla+One:ital')) return new Response('', { status: 400 });
     return new Response(input.includes('googleapis') ? "@font-face { src: url(https://fonts.gstatic.com/s/x.ttf) format('truetype'); }" : 'font');
   }) as unknown as typeof fetch;
 
   test('is downloaded once', async () => {
     const dir = await site({});
     const calls: string[] = [];
-    const file = await drawingFont('Fjalla One', join(dir, '.cache'), google(calls));
+    const file = await drawingFont('Fjalla One', join(dir, '.cache'), false, google(calls));
     expect(await readFile(file, 'utf8')).toBe('font');
-    expect(await drawingFont('Fjalla One', join(dir, '.cache'), google(calls))).toBe(file);
+    expect(await drawingFont('Fjalla One', join(dir, '.cache'), false, google(calls))).toBe(file);
     expect(calls).toEqual(['https://fonts.googleapis.com/css2?family=Fjalla+One', 'https://fonts.gstatic.com/s/x.ttf']);
+  });
+
+  test('the italic has its own file, and a font without one is explained', async () => {
+    const dir = await site({});
+    const calls: string[] = [];
+    const normal = await drawingFont('Nunito', join(dir, '.cache'), false, google(calls));
+    expect(await drawingFont('Nunito', join(dir, '.cache'), true, google(calls))).not.toBe(normal);
+    expect(calls[2]).toBe('https://fonts.googleapis.com/css2?family=Nunito:ital@1');
+    await expect(drawingFont('Fjalla One', join(dir, '.cache'), true, google([]))).rejects.toThrow(/no italic of the font "Fjalla One"/);
   });
 
   test('a wrong name and no internet are explained', async () => {
     const dir = await site({});
-    await expect(drawingFont('No Such Font', join(dir, '.cache'), google([]))).rejects.toThrow(/no font "No Such Font"/);
+    await expect(drawingFont('No Such Font', join(dir, '.cache'), false, google([]))).rejects.toThrow(/no font "No Such Font"/);
     const offline = (async () => { throw new TypeError('fetch failed'); }) as unknown as typeof fetch;
-    await expect(drawingFont('Nunito', join(dir, '.cache'), offline)).rejects.toThrow(/needs internet access once/);
+    await expect(drawingFont('Nunito', join(dir, '.cache'), false, offline)).rejects.toThrow(/needs internet access once/);
   });
 });
 
@@ -178,6 +193,23 @@ describe('a site', () => {
     expect((await build(dir)).encoded).toBe(0);
     await addFiles(dir, { 'site.yml': SITE + WATERMARK.replace('size: 8', 'size: 8, color: red') });
     expect((await build(dir)).encoded).toBe(1);
+  });
+
+  test('italic makes the photos again, and back to normal does not', async () => {
+    const dir = await withFont({ 'site.yml': SITE + WATERMARK, [`${EVENT}/a.jpg`]: {} });
+    // The same letters will do: this is about the caches.
+    await copyFile(FONT, join(dir, '.cache/fonts/fjalla-one.italic.ttf'));
+    expect((await build(dir)).encoded).toBe(1);
+    const italic = SITE + WATERMARK.replace('size: 8', 'size: 8, italic: on');
+    await addFiles(dir, { 'site.yml': italic });
+    expect((await build(dir)).encoded).toBe(1);
+    expect((await build(dir)).encoded).toBe(0);
+    await addFiles(dir, { 'site.yml': italic.replace('italic: on', 'italic: off') });
+    await build(dir);
+    const marked = await images(dir);
+    await addFiles(dir, { 'site.yml': SITE + WATERMARK });
+    expect((await build(dir)).encoded).toBe(0);
+    expect(await images(dir)).toEqual(marked);
   });
 
   test('a photo on its side has the text upright, in the right corner', async () => {

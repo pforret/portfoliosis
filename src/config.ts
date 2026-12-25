@@ -114,7 +114,7 @@ function readWatermark(value: unknown, where: string, warnings: string[]): Water
   if (value === undefined || value === null || value === false) return undefined;
   if (!isObject(value)) throw new SiteError(`${where}: "watermark" must be a list of "key: value" lines, with at least a "text"`);
   const read = fieldReader(value, `${where}: watermark`);
-  for (const key of read.unknownKeys(['text', 'position', 'font', 'size', 'color', 'shadow', 'margin', 'opacity'])) warnings.push(`${where}: unknown setting "watermark.${key}"`);
+  for (const key of read.unknownKeys(['text', 'position', 'font', 'italic', 'size', 'color', 'shadow', 'margin', 'opacity'])) warnings.push(`${where}: unknown setting "watermark.${key}"`);
 
   // YAML reads {year} without quotes as a map.
   if (isObject(value.text)) throw new SiteError(`${where}: put "watermark.text" in quotes: "{year} example.com"`);
@@ -154,6 +154,7 @@ function readWatermark(value: unknown, where: string, warnings: string[]): Water
     text,
     position,
     ...(font && { font }),
+    ...(readSwitch(value.italic, 'watermark.italic', where) && { italic: true as const }),
     size: range('size', 2.5, 0.5, 20),
     color: colour('color', '#ffffff'),
     ...(shadow !== 'none' && { shadow }),

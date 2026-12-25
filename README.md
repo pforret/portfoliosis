@@ -234,6 +234,7 @@ watermark:                     # default: none
   text: "{year} example.com"   # keep the quotes; {year} of the photo, and {author}
   position: SouthEast          # or NorthWest, North, NorthEast, West, Center, East, SouthWest, South
   font: Nunito                 # a Google Fonts name; default: your theme.font.text, or a plain sans-serif
+  italic: on                   # default: off; only for a font that has an italic
   size: 2.5                    # height of the text, in % of the long edge of the photo
   color: "#ffffff"
   shadow: "#000000"            # or none

@@ -15,16 +15,18 @@ export type Mark = Watermark & { font: string };
 
 const SYSTEM_FONT = 'sans-serif';
 const fonts = new Map<string, opentype.Font>();
+const fontKey = (family: string, italic = false) => (italic ? `${family} italic` : family);
 
 /**
  * Makes a font file available for drawing. Its letters are drawn as shapes: with sharp's own text a font
  * depends on the system, is silently replaced when it is missing, and cannot change while `serve` runs.
  */
-export async function loadFont(family: string, file: string): Promise<void> {
-  if (fonts.has(family)) return;
+export async function loadFont(family: string, file: string, italic = false): Promise<void> {
+  const key = fontKey(family, italic);
+  if (fonts.has(key)) return;
   const data = await readFile(file);
   try {
-    fonts.set(family, opentype.parse(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength)));
+    fonts.set(key, opentype.parse(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength)));
   } catch (error) {
     throw new SiteError(`Cannot read the font "${family}" in ${file}: ${(error as Error).message}. Remove this file to download it again.`);
   }
@@ -43,10 +45,10 @@ export function markFor(config: Config, event: Event, photo: Photo): Mark | unde
 }
 
 /** The text as SVG, starting at x on the line y. */
-function letters({ text, font: family }: Mark, size: number, x: number, y: number, style: string): string {
-  if (family === SYSTEM_FONT) return `<text x="${x}" y="${y}" font-size="${size}" font-family="${SYSTEM_FONT}" ${style}>${escape(text)}</text>`;
-  const font = fonts.get(family);
-  if (!font) throw new Error(`the font "${family}" is not loaded`);
+function letters({ text, font: family, italic }: Mark, size: number, x: number, y: number, style: string): string {
+  if (family === SYSTEM_FONT) return `<text x="${x}" y="${y}" font-size="${size}" font-family="${SYSTEM_FONT}"${italic ? ' font-style="italic"' : ''} ${style}>${escape(text)}</text>`;
+  const font = fonts.get(fontKey(family, italic));
+  if (!font) throw new Error(`the font "${fontKey(family, italic)}" is not loaded`);
   const missing = [...text].find((letter) => letter.trim() && !font.charToGlyphIndex(letter));
   if (missing) throw new Error(`the font "${family}" of the watermark has no "${missing}"; choose another watermark.font in site.yml`);
   return `<path d="${font.getPath(text, x, y, size).toPathData(2)}" ${style}/>`;

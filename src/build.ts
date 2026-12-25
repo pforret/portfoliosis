@@ -59,7 +59,10 @@ export async function build(siteDir: string, options: BuildOptions = {}): Promis
   const { config, sections, pages, warnings } = site;
 
   const font = markFont(config);
-  if (font && photos.some(({ mark }) => mark)) await loadFont(font, await drawingFont(font, join(siteDir, '.cache')));
+  if (font && photos.some(({ mark }) => mark)) {
+    const italic = config.watermark?.italic;
+    await loadFont(font, await drawingFont(font, join(siteDir, '.cache'), italic), italic);
+  }
 
   // Not earlier: a mistake in the settings or content must not cost the cache.
   if (fresh) await clearImages(join(siteDir, '.cache'));

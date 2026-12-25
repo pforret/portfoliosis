@@ -52,6 +52,7 @@ slideshow:
 #   text: "{year} example.com"
 #   position: SouthEast     # NorthWest, North, NorthEast, West, Center, East, SouthWest, South or SouthEast
 #   font: Nunito            # Google Fonts name; default: theme.font.text
+#   italic: on              # default: off
 #   size: 2.5               # % of the long edge, just as margin
 #   color: "#ffffff"
 #   shadow: "#000000"       # or none
