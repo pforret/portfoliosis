@@ -1,6 +1,6 @@
 {
   "name": "portfoliosis",
-  "version": "0.4.12",
+  "version": "0.4.13",
   "description": "Static site generator for photography portfolios",
   "license": "MIT",
   "private": true,
