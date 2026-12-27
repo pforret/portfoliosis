@@ -1,5 +1,5 @@
 import { Marked } from 'marked';
-import type { Event, LocalDate, Photo, Shown, Site } from '../types.ts';
+import type { Config, Event, LocalDate, Photo, Shown, Site } from '../types.ts';
 import type { Urls } from '../urls.ts';
 import { raw, type Html } from './html.ts';
 
@@ -22,6 +22,24 @@ export const count = (total: number, one: string): string => `${total} ${one}${t
 /** `Brussels · 15 March 2019 · 24 photos` */
 export const facts = (event: Event, lang: string): string =>
   [placeText(event), eventDate(event, lang), count(event.photos.length, 'photo')].filter(Boolean).join(' · ');
+
+/** `March 2019` */
+function showMonth(date: LocalDate, lang: string): string {
+  const [year, month] = date.split('-').map(Number) as [number, number];
+  return new Intl.DateTimeFormat(lang === 'en' ? 'en-GB' : lang, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(Date.UTC(year, month - 1, 1));
+}
+
+export const photosFrom = (when: string, author: string): string => `Photos from ${when} by ${author}`;
+
+/** For search engines and link previews of a series without a text of its own: `Photos from March 2019 by Ann · Landscape · Chamonix, France · 24 photos · snow`, with the tags that fit. */
+export function describe(event: Event, { author, lang }: Pick<Config, 'author' | 'lang'>, max = 160): string {
+  let text = [photosFrom(event.exactDate ? showMonth(event.date, lang) : event.year, author), event.category, placeText(event), count(event.photos.length, 'photo')].filter(Boolean).join(' · ');
+  event.tags.forEach((tag, i) => {
+    const longer = `${text}${i ? ', ' : ' · '}${tag}`;
+    if (longer.length <= max) text = longer;
+  });
+  return text;
+}
 
 /** Renders the user's Markdown; links such as /about/ get the base path of the site. */
 export function markdown(text: string, urls: Urls, { inline = false } = {}): Html {

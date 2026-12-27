@@ -50,7 +50,8 @@ Then, each time you have new photos:
 1. Put them in `content/<year>/<name-of-series>/`, such as `content/2026/anna-and-tom/`. JPEG, PNG, TIFF and WebP all work,
    and the originals are never changed.
 2. `npx portfoliosis index` writes an [`index.md`](#indexmd-of-a-series) for the series, with a line for each photo where
-   you can type captions. Run it again after adding photos: it only adds what is new.
+   you can type captions. Run it again after adding, deleting or renaming photos: it adds
+   what is new, removes what is gone, and leaves the rest as it is.
 3. `npx portfoliosis serve` shows the site on <http://localhost:4000/>. The first time it makes all images, and shows how far it is.
    Leave it running; the page follows every change.
 4. `npx portfoliosis deploy` makes the website and pushes it, after you type `yes`.
@@ -66,7 +67,7 @@ a new middle number (0.3 → 0.4) can need changes to your site; `npm update` do
 
 ```bash
 npx portfoliosis init      # makes a new site, by asking questions
-npx portfoliosis index     # makes or completes the index.md of every series
+npx portfoliosis index     # makes the index.md of every series, or adds new and removes deleted photos
 npx portfoliosis check     # lists photos that may be better removed
 npx portfoliosis fix       # removes deleted photos from index.md, and makes all images again
 npx portfoliosis serve     # shows the site, and follows every change
@@ -77,6 +78,10 @@ npx portfoliosis deploy    # build + push
 
 They work in the folder of the site and in every folder inside it, or on another one: `npx portfoliosis build ~/sites/photos`.
 Inside a series, `index` and `check` only do that series.
+
+`index` removes photos that are no longer there from `index.md`, with their captions, and also a `cover:` that is gone. A
+renamed photo counts as a deleted and a new one, so **its caption goes too**: rename it in `index.md` as well before you run
+`index`, to keep the caption. In a series without any photo left, `index.md` stays as it is.
 
 `fix` is for after you delete photos, or when an image looks wrong. It removes the photos that are no longer there from every
 `index.md`, with their captions, and also a `cover:` that is gone. Then it builds the website with all images made again, so
@@ -274,7 +279,7 @@ location: Chamonix
 country: France                      # with its flag; "location: Chamonix, France" does the same
 category: Landscape                  # one
 tags: [snow, hiking, black and white]
-description: For search engines and link previews
+description: For search engines and link previews    # default: the text below, or else month, author, category, place and tags
 cover: IMG_20190315_181005.jpg       # default: the first photo
 sort: date                           # or name
 draft: false

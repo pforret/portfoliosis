@@ -12,10 +12,10 @@ let dir: string;
 afterEach(() => dir && remove(dir));
 const X = 'content/2026/anna-and-tom';
 
-test('makes index.md, and later only adds new photos', async () => {
+test('makes index.md, and later adds new photos and removes those that are gone', async () => {
   dir = await makeSite({ [`${X}/b.jpg`]: { tags: { DateTimeOriginal: '2026:05:13 10:00:00' } }, [`${X}/a: 1.jpg`]: { tags: { DateTimeOriginal: '2026:05:12 10:00:00' } }, 'content/portfolio/2025/other/c.jpg': {} });
   const { results } = await indexSeries(dir, join(dir, X));
-  expect(results).toEqual([{ file: `${X}/index.md`, created: true, added: ['a: 1.jpg', 'b.jpg'], missing: [] }]);
+  expect(results).toEqual([{ file: `${X}/index.md`, created: true, added: ['a: 1.jpg', 'b.jpg'], removed: [] }]);
   const text = await readFile(join(dir, X, 'index.md'), 'utf8');
   expect(parseFrontMatter(text, 'x').data).toEqual({ title: 'Anna And Tom', date: '2026-05-12', photos: { 'a: 1.jpg': { caption: null }, 'b.jpg': { caption: null } } });
   expect((await build(dir)).warnings).toEqual([]);
@@ -24,12 +24,32 @@ test('makes index.md, and later only adds new photos', async () => {
   await writeFile(join(dir, X, 'index.md'), mine);
   await addFiles(dir, { [`${X}/c.jpg`]: {} });
   await rename(join(dir, X, 'a: 1.jpg'), join(dir, X, 'z.jpg'));
-  expect((await indexSeries(dir)).results.map(({ added, missing }) => ({ added, missing }))).toEqual([{ added: ['c.jpg', 'z.jpg'], missing: ['a: 1.jpg'] }, { added: ['c.jpg'], missing: [] }]);
-  expect(await readFile(join(dir, X, 'index.md'), 'utf8')).toBe(mine.replace(/---\n$/, '  c.jpg:\n    caption:\n  z.jpg:\n    caption:\n---\n'));
+  expect((await indexSeries(dir)).results.map(({ added, removed }) => ({ added, removed }))).toEqual([{ added: ['c.jpg', 'z.jpg'], removed: ['a: 1.jpg'] }, { added: ['c.jpg'], removed: [] }]);
+  expect(await readFile(join(dir, X, 'index.md'), 'utf8')).toBe(mine.replace(/ {2}["']?a: 1\.jpg["']?:\n {4}caption:\n/, '').replace(/---\n$/, '  c.jpg:\n    caption:\n  z.jpg:\n    caption:\n---\n'));
   const again = await indexSeries(dir);
-  expect(again.results.every(({ added, created }) => !added.length && !created)).toBe(true);
+  expect(again.results.every(({ added, removed, created }) => !added.length && !removed.length && !created)).toBe(true);
   await expect(indexSeries(dir, join(dir, 'content/2020'))).rejects.toThrow(/No series found/);
   expect(await findSite(join(dir, X))).toBe(dir);
+});
+
+test('removes the cover too, also when every photo was renamed, and leaves what it cannot remove safely', async () => {
+  const Y = 'content/2025/other';
+  const away = '---\nphotos:\n  z.jpg:\n    caption: Z\n---\n';
+  const alias = '---\nphotos:\n  x.jpg: &same\n    caption: x\n  a.jpg: *same\n---\n';
+  dir = await makeSite({
+    [`${X}/new.jpg`]: {}, [`${X}/index.md`]: '---\ncover: old.jpg\nphotos:\n  old.jpg:\n    caption: Old\n---\nHi\n',
+    [`${Y}/a.jpg`]: {}, [`${Y}/index.md`]: alias,
+    'content/2024/away/index.md': away,
+  });
+  const { results } = await indexSeries(dir);
+  expect(results).toEqual([
+    { file: 'content/2024/away/index.md', created: false, added: [], removed: [], problem: expect.stringMatching(/none of its photos/) },
+    { file: `${Y}/index.md`, created: false, added: [], removed: [], problem: expect.stringMatching(/by hand: x\.jpg/) },
+    { file: `${X}/index.md`, created: false, added: ['new.jpg'], removed: ['old.jpg'], cover: 'old.jpg' },
+  ]);
+  expect(await readFile(join(dir, X, 'index.md'), 'utf8')).toBe('---\nphotos:\n  new.jpg:\n    caption:\n---\nHi\n');
+  expect(await readFile(join(dir, Y, 'index.md'), 'utf8')).toBe(alias);
+  expect(await readFile(join(dir, 'content/2024/away/index.md'), 'utf8')).toBe(away);
 });
 
 test('a dry run tells the same as the real one, and writes nothing', async () => {
@@ -38,7 +58,7 @@ test('a dry run tells the same as the real one, and writes nothing', async () =>
   dir = await makeSite({ [`${X}/a.jpg`]: {}, [`${X}/b.jpg`]: {}, [`${X}/index.md`]: mine, [`${Y}/c.jpg`]: {} });
   const before = await files(dir);
   const cli = async (...args: string[]) => (await promisify(execFile)(process.execPath, [join(import.meta.dirname, '../src/cli.ts'), 'index', dir, ...args])).stdout;
-  expect(await cli('--dry-run')).toBe(`${Y}/index.md: would be made, with 1 photo\n${X}/index.md: would add b.jpg\nNothing was changed.\n`);
+  expect(await cli('--dry-run')).toBe(`${Y}/index.md: would be made, with 1 photo\n${X}/index.md: would add b.jpg; would remove old.jpg\nNothing was changed.\n`);
   const dry = await indexSeries(dir, dir, true);
   expect(await files(dir)).toEqual(before);
   expect(await readFile(join(dir, X, 'index.md'), 'utf8')).toBe(mine);

@@ -28,6 +28,8 @@ export type PageInfo = {
   path: string;
   /** Left out on the home page, which only shows the site title. */
   title?: string;
+  /** For link previews, when `title` alone says too little there; the site title is added to it. */
+  shareTitle?: string;
   description: string;
   image?: { event: Event; photo: Photo };
   /** The menu entry to mark as current. */
@@ -114,7 +116,7 @@ ${theme.css && html`<link rel="stylesheet" href="${urls.path(theme.css)}">`}
 ${favicon && html`<link rel="icon" href="${urls.path(favicon)}">`}
 ${favicon?.endsWith('.png') && html`<link rel="apple-touch-icon" href="${urls.path(favicon)}">`}
 <meta property="og:site_name" content="${config.title}">
-<meta property="og:title" content="${page.title ?? config.title}">
+<meta property="og:title" content="${page.title ? `${page.shareTitle ?? page.title} · ${config.title}` : config.title}">
 <meta property="og:type" content="website">
 <meta property="og:url" content="${urls.absolute(page.path)}">
 ${page.description && html`<meta property="og:description" content="${page.description}">`}

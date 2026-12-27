@@ -73,7 +73,7 @@ test('a series links to its pages, and the footer to the overviews', async () =>
   expect(await read(dir, 'tags/night/index.html')).toContain('<a href="/tags/" aria-current="true">Tags</a>');
   expect(await read(dir, '2016/plain/index.html')).not.toMatch(/class="(tags|flag)/);
   // Texts for search engines, link previews and chatbots have no flag.
-  expect(page).toContain('<meta name="description" content="Buenos Aires, Argentina · 28 December 2011 · 1 photo">');
+  expect(page).toContain('<meta name="description" content="Photos from December 2011 by Test · Tango · Buenos Aires, Argentina · 1 photo · night, Black &amp; white">');
   for (const file of ['feed.xml', 'llms.txt']) expect(await read(dir, file)).toMatch(/Buenos Aires, Argentina · 28 December 2011/);
 });
 

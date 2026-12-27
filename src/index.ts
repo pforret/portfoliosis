@@ -7,7 +7,9 @@ import { findEvents, IMAGE, list, type EventFolder } from './scan.ts';
 import { fieldReader, FRONT_MATTER, parseFrontMatter, titleCase, type Fields } from './text.ts';
 import { SiteError } from './types.ts';
 
-export type Indexed = { file: string; created: boolean; added: string[]; missing: string[] };
+/** What cleanPhotos() took out of one index.md; with a `problem` nothing was. */
+export type Removed = { removed: string[]; cover?: string; problem?: string };
+export type Indexed = Removed & { file: string; created: boolean; added: string[] };
 
 /** The site that a folder belongs to: the folder itself or one above it, so that commands also work inside a series. */
 export async function findSite(folder: string, configFile = 'site.yml'): Promise<string> {
@@ -27,7 +29,7 @@ export async function chooseSeries(siteDir: string, folder: string, warnings: st
 
 /**
  * Makes or completes the index.md of every series in or below `folder`: a line for every photo, ready for captions.
- * What is there already is never changed. With `dryRun` nothing is written, and the results are the same.
+ * Photos that are gone are removed, with their settings; the rest is never changed. With `dryRun` nothing is written, and the results are the same.
  */
 export async function indexSeries(siteDir: string, folder = siteDir, dryRun = false): Promise<{ results: Indexed[]; warnings: string[] }> {
   const warnings: string[] = [];
@@ -41,13 +43,14 @@ export async function indexSeries(siteDir: string, folder = siteDir, dryRun = fa
     const where = relative(siteDir, path);
     if (!index) {
       if (!dryRun) await writeFile(path, await newIndex(dir, name, photos), { flag: 'wx' });
-      results.push({ file: where, created: true, added: photos, missing: [] });
+      results.push({ file: where, created: true, added: photos, removed: [] });
       continue;
     }
     const text = await readFile(path, 'utf8');
-    const { text: updated, added, missing } = addPhotos(text, photos, where);
+    const { text: cleaned, ...gone } = cleanPhotos(text, photos, where);
+    const { text: updated, added } = addPhotos(cleaned, photos, where);
     if (updated !== text && !dryRun) await writeFile(path, updated);
-    results.push({ file: where, created: false, added, missing });
+    results.push({ file: where, created: false, added, ...gone });
   }
   return { results, warnings };
 }
@@ -80,13 +83,12 @@ const entries = (photos: string[], indent: string): string =>
   photos.map((file) => `${indent}${stringify({ [file]: null }, { nullStr: '', lineWidth: 0 }).trim()}\n${indent}  caption:\n`).join('');
 
 /** Puts the lines in the text itself, because writing the YAML again would change the layout and comments of the user. */
-export function addPhotos(text: string, photos: string[], where: string): { text: string; added: string[]; missing: string[] } {
+export function addPhotos(text: string, photos: string[], where: string): { text: string; added: string[] } {
   const { data } = parseFrontMatter(text, where);
   const listed = Object.keys(fieldReader(data, where).map('photos'));
   const has = (names: string[], name: string) => names.some((other) => other.toLowerCase() === name.toLowerCase());
   const added = photos.filter((file) => !has(listed, file));
-  const missing = listed.filter((file) => !has(photos, file));
-  if (!added.length) return { text, added, missing };
+  if (!added.length) return { text, added };
 
   const newline = text.includes('\r\n') ? '\r\n' : '\n';
   const native = (lines: string) => lines.replaceAll('\n', newline);
@@ -117,7 +119,22 @@ export function addPhotos(text: string, photos: string[], where: string): { text
   if (!after || after.body !== before.body || !isDeepStrictEqual(after.data, wanted)) {
     throw new SiteError(`${where}: could not add photos without changing the rest. Add them by hand under "photos:": ${added.join(', ')}`);
   }
-  return { text: updated, added, missing };
+  return { text: updated, added };
+}
+
+/** removePhotos(), but what cannot be removed safely is a `problem` and leaves the text as it is, so that other series go on. */
+export function cleanPhotos(text: string, photos: string[], where: string): Removed & { text: string } {
+  // Invalid YAML is not caught: nothing can be done with such a file.
+  const listed = Object.keys(fieldReader(parseFrontMatter(text, where).data, where).map('photos'));
+  if (!photos.length) {
+    return { text, removed: [], ...(listed.length && { problem: `${where}: not changed, because none of its photos are there. Is a disk or folder missing?` }) };
+  }
+  try {
+    return removePhotos(text, photos, where);
+  } catch (error) {
+    if (!(error instanceof SiteError)) throw error;
+    return { text, removed: [], problem: error.message };
+  }
 }
 
 /** Cuts photos that are not in `photos` from the text, with their settings, and a cover that is not there. Like addPhotos(), it leaves the rest as it was. */

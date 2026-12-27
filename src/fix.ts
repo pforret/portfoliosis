@@ -1,14 +1,12 @@
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { build, readSite, type BuildOptions, type BuildResult } from './build.ts';
-import { chooseSeries, removePhotos } from './index.ts';
+import { chooseSeries, cleanPhotos, type Removed } from './index.ts';
 import { REPORT } from './report.ts';
 import { IMAGE, list } from './scan.ts';
-import { fieldReader, parseFrontMatter } from './text.ts';
-import { SiteError } from './types.ts';
 
 /** What happened to one index.md; with a `problem` it stays as it is. */
-export type Cleaned = { file: string; removed: string[]; cover?: string; problem?: string };
+export type Cleaned = Removed & { file: string };
 export type FixOptions = Pick<BuildOptions, 'configFile' | 'out' | 'progress'> & {
   /** Only the index.md files of the series in this folder are cleaned; photos are made for the whole site. */
   folder?: string;
@@ -49,19 +47,9 @@ async function clean(siteDir: string, folder: string): Promise<{ results: Cleane
     const file = relative(siteDir, path);
     const text = await readFile(path, 'utf8');
     // Invalid YAML stops the build too; here it does so before anything is written.
-    const listed = Object.keys(fieldReader(parseFrontMatter(text, file).data, file).map('photos'));
-    if (!photos.length) {
-      results.push({ file, removed: [], ...(listed.length && { problem: `${file}: not changed, because none of its photos are there. Is a disk or folder missing?` }) });
-      continue;
-    }
-    try {
-      const { text: updated, removed, cover } = removePhotos(text, photos, file);
-      if (updated !== text) texts.set(path, updated);
-      results.push({ file, removed, ...(cover && { cover }) });
-    } catch (error) {
-      if (!(error instanceof SiteError)) throw error;
-      results.push({ file, removed: [], problem: error.message });
-    }
+    const { text: updated, ...gone } = cleanPhotos(text, photos, file);
+    if (updated !== text) texts.set(path, updated);
+    results.push({ file, ...gone });
   }
   return { results, texts };
 }

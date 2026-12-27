@@ -18,7 +18,7 @@ const HELP = `Usage: portfoliosis <command> [folder] [options]
 
 Commands
   init     make a new site in this folder, by asking questions
-  index    make or complete the index.md of every series, with a line for each photo
+  index    make or update the index.md of every series: add new photos, remove deleted ones
   check    list photos that may be better removed, because they are blurry
   fix      remove deleted photos from index.md, and build with all photos made again
   serve    show the site on this computer; follows every change
@@ -82,7 +82,7 @@ async function runInit(folder?: string): Promise<void> {
     const first = [...(relative(process.cwd(), siteDir) ? [`cd '${siteDir.replaceAll("'", "'\\''")}'`] : []), ...(install ? ['npm install'] : [])];
     console.log(`
 Next${first.length ? `, after "${first.join(' && ')}"` : ''}:
-  npx portfoliosis index     add lines for new photos to index.md, for your captions
+  npx portfoliosis index     update the photos in index.md, for your captions
   npx portfoliosis serve     show the site while you work on it
   npx portfoliosis deploy    make the website and push it
 `);
@@ -94,9 +94,14 @@ Next${first.length ? `, after "${first.join(' && ')}"` : ''}:
 async function runIndex(siteDir: string, folder: string, dryRun: boolean): Promise<void> {
   const { results, warnings } = await indexSeries(siteDir, folder, dryRun);
   warn(warnings);
-  for (const { file, created, added, missing } of results) {
-    console.log(`${file}: ${created ? `${dryRun ? 'would be made' : 'made'}, with ${count(added.length, 'photo')}` : added.length ? `${dryRun ? 'would add' : 'added'} ${added.join(', ')}` : 'complete'}`);
-    if (missing.length) console.warn(`  Not found, renamed or removed? ${missing.join(', ')}`);
+  for (const { file, created, added, removed, cover, problem } of results) {
+    if (problem) warn([problem]);
+    const gone = [...removed, ...(cover ? [`cover: ${cover}`] : [])];
+    const parts = created ? [`${dryRun ? 'would be made' : 'made'}, with ${count(added.length, 'photo')}`] : [
+      ...(added.length ? [`${dryRun ? 'would add' : 'added'} ${added.join(', ')}`] : []),
+      ...(gone.length ? [`${dryRun ? 'would remove' : 'removed'} ${gone.join(', ')}`] : []),
+    ];
+    if (parts.length || !problem) console.log(`${file}: ${parts.join('; ') || 'complete'}`);
   }
   if (dryRun) console.log('Nothing was changed.');
 }

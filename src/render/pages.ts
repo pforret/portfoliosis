@@ -2,7 +2,7 @@ import { entries, findGroup } from '../inventory.ts';
 import { titleCase } from '../text.ts';
 import type { Country, Event, Gear, GearLine, Group, ImageSet, Kind, Page, Photo, Section, Shown, Variant } from '../types.ts';
 import { paths } from '../urls.ts';
-import { altText, count, eventDate, facts, featuredPhotos, markdown, newestFirst, placeText, showDate, showDateTime, summary } from './format.ts';
+import { altText, count, describe, eventDate, featuredPhotos, markdown, newestFirst, photosFrom, placeText, showDate, showDateTime, summary } from './format.ts';
 import { html, raw, type Html } from './html.ts';
 import { layout, type Context, type Script } from './layout.ts';
 
@@ -148,7 +148,7 @@ export function yearPage(context: Context, section: Section, year: string, event
   const cover = events[0];
   return layout(
     context,
-    { path: paths.year(section.slug, year), title: `${section.title} ${year}`, description: events.map((event) => event.title).join(', '), section: paths.section(section), fade: true, ...(cover && { image: { event: cover, photo: cover.cover } }) },
+    { path: paths.year(section.slug, year), title: `${section.title} ${year}`, description: `${photosFrom(year, context.site.config.author)}: ${events.map((event) => event.title).join(', ')}`, section: paths.section(section), fade: true, ...(cover && { image: { event: cover, photo: cover.cover } }) },
     html`<div class="heading"><p class="trail"><a href="${urls.path(paths.section(section))}">${section.title}</a></p>
 <h1>${year}</h1></div>
 ${eventGrid(context, events, 'h2', true)}`,
@@ -242,7 +242,7 @@ export function eventPage(context: Context, section: Section, event: Event): str
   const tags = links(context, event, 'tags');
   return layout(
     context,
-    { path: paths.event(event), title: event.title, description: event.description ?? (summary(event.body) || facts(event, lang)), section: paths.section(section), image: { event, photo: event.cover }, script: 'gallery', fade: true, ...(event.photos.slice(0, EXPECT).includes(event.cover) && { expect: 'cover' }) },
+    { path: paths.event(event), title: event.title, ...(!event.title.includes(event.year) && { shareTitle: `${event.title} ${event.year}` }), description: event.description ?? (summary(event.body) || describe(event, site.config)), section: paths.section(section), image: { event, photo: event.cover }, script: 'gallery', fade: true, ...(event.photos.slice(0, EXPECT).includes(event.cover) && { expect: 'cover' }) },
     html`<div class="heading"><p class="trail"><a href="${urls.path(paths.section(section))}">${section.title}</a> / <a href="${urls.path(paths.year(section.slug, event.year))}">${event.year}</a></p>
 <h1>${event.title}</h1>
 <p class="facts">${known}</p>
