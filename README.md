@@ -283,6 +283,7 @@ description: For search engines and link previews    # default: the text below, 
 cover: IMG_20190315_181005.jpg       # default: the first photo
 sort: date                           # or name
 draft: false
+protected: false                     # true hides and encrypts the series; see "Series with a password"
 watermark: false                     # default: true, when site.yml has a watermark
 gear: false                          # default: true; leaves photos by someone else out of /gear/
 photos:
@@ -304,6 +305,29 @@ Text about the event, in Markdown.
 What `index.md` says wins over the data in the photo, which wins over a date in the filename
 (`IMG_20190315_181005.jpg`, `AB.20190315.1810.0042.jpg`). A stored description that is only a web
 address is not used as a caption, and neither is a title that several photos of an event share.
+
+### Series with a password
+
+With `protected: true` in its `index.md` a series is only for people with its address and password. It is in no menu, overview, feed
+or sitemap, and its pages and photos are encrypted in the website. `build`, `deploy`, `fix` and `serve` show what to send:
+
+```
+Protected series
+  Anna and Tom
+    address   https://photos.example.com/2026/anna-and-tom/
+    password  k7f2-9xqm-4tbn-w3hd
+    or both   https://photos.example.com/2026/anna-and-tom/#k7f2-9xqm-4tbn-w3hd
+```
+
+Portfoliosis makes the password from the address of the series and a secret in `.env`, which the first build makes.
+
+- **Make a backup of `.env`**: git does not keep it. Without it the next build makes a new secret, with a warning, and all passwords change.
+- Another name for the folder, year or section also changes the password; another domain does not.
+- `protected: v2`, or another short text, gives one series a new password. Old versions in git still open with the old one.
+- Keep the repository private: `index.md` is in it, with the title and captions.
+- Everybody with the address can see that there is a private series, and how many photos it has. The name of the folder is in the address.
+- A series that was public before stays in git and maybe in search engines.
+- It needs JavaScript, and an address with `https://`. The browser remembers the password until the tab is closed.
 
 ### Tags, categories, countries and locations
 

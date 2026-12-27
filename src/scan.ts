@@ -11,9 +11,10 @@ export const IMAGE = /\.(jpe?g|png|tiff?|webp)$/i;
 const YEAR = /^\d{4}$/;
 /** In content/, but copied to the root of the website as it is. */
 export const STATIC = 'static';
-const EVENT_KEYS = ['title', 'date', 'location', 'country', 'category', 'tags', 'description', 'cover', 'sort', 'draft', 'watermark', 'gear', 'check', 'photos'];
+const EVENT_KEYS = ['title', 'date', 'location', 'country', 'category', 'tags', 'description', 'cover', 'sort', 'draft', 'protected', 'watermark', 'gear', 'check', 'photos'];
 const PHOTO_KEYS = ['title', 'caption', 'alt', 'id', 'date', 'hidden', 'featured', 'watermark', 'gear', 'check'];
-const CROCKFORD = '0123456789abcdefghjkmnpqrstvwxyz';
+/** Without letters that look like others. */
+export const CROCKFORD = '0123456789abcdefghjkmnpqrstvwxyz';
 
 /**
  * The short id in a photo's URL. Published links depend on this recipe: never change it.
@@ -150,6 +151,15 @@ function readPlace(read: ReturnType<typeof fieldReader>, where: string, countrie
   return repeated ? split(country) : { ...(location && { location }), country };
 }
 
+/** YAML reads yes and no as texts; a series with `protected: no` must not become a protected one. */
+function readProtected(value: unknown, where: string): true | string | undefined {
+  if (value === undefined || value === null || value === '' || value === false) return undefined;
+  if (value === true) return true;
+  const text = typeof value === 'string' || typeof value === 'number' ? String(value).trim() : '';
+  if (!text || /^(yes|no|on|off|y|n)$/i.test(text)) throw new SiteError(`${where}: "protected" must be true, false or a short text such as v2`);
+  return text;
+}
+
 function buildEvent(draft: Draft, metadata: Map<string, FileMeta>, countries: Countries, warnings: string[]): Event {
   const where = `${draft.where}/index.md`;
   const read = fieldReader(draft.data, where);
@@ -170,6 +180,7 @@ function buildEvent(draft: Draft, metadata: Map<string, FileMeta>, countries: Co
   const cover = coverName ? photos.find((photo) => photo.file.toLowerCase() === coverName.toLowerCase()) : photos[0];
   if (!cover) throw new SiteError(`${where}: cover "${coverName}" is not a visible photo in this folder`);
 
+  const locked = readProtected(draft.data.protected, where);
   const [category, description] = [read.text('category'), read.text('description')];
   const tags = [...new Map(read.list('tags').map((tag) => [slugify(tag) || tag.toLowerCase(), tag])).values()];
   return {
@@ -182,6 +193,7 @@ function buildEvent(draft: Draft, metadata: Map<string, FileMeta>, countries: Co
     ...readPlace(read, where, countries, warnings),
     ...(category && { category }),
     tags,
+    ...(locked && { protected: locked }),
     ...(description && { description }),
     body: draft.body,
     photos,

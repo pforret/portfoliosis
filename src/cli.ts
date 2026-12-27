@@ -47,8 +47,19 @@ const count = (total: number, one: string) => `${total} ${one}${total === 1 ? ''
 const megabytes = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 const warn = (warnings: string[]) => warnings.forEach((warning) => console.warn(`Warning: ${warning}`));
 
-function report(result: BuildResult): void {
+/** `serve` shows them at another address, so there only the path is right. */
+function showProtected(series: BuildResult['protected'], published: boolean): void {
+  if (!series.length) return;
+  console.log('\nProtected series');
+  for (const { title, path, address, password, link } of series) {
+    console.log(`  ${title}\n    ${published ? 'address ' : 'path    '}  ${published ? address : path}\n    password  ${password}${published ? `\n    or both   ${link}` : ''}`);
+  }
+  console.log('');
+}
+
+function report(result: BuildResult, published = true): void {
   warn(result.warnings);
+  showProtected(result.protected, published);
   console.log(`${count(result.pages, 'page')}, ${count(result.photos, 'photo')} (${result.encoded} encoded), ${megabytes(result.bytes)}`);
 }
 
@@ -126,7 +137,7 @@ async function runServe(siteDir: string, configFile: string, port?: number): Pro
     progress: show,
     built: (result) => {
       finish(true);
-      report(result);
+      report(result, false);
     },
     failed: (error) => {
       finish(false);
@@ -177,6 +188,7 @@ async function runFix(siteDir: string, folder: string, options: Options, dryRun:
     },
   });
   warn(result.warnings);
+  showProtected(result.protected, true);
   console.log(`${count(photos, 'deleted photo')} removed from ${changed} index.md, ${count(result.photos, 'photo')} rebuilt, ${count(result.pages, 'page')}, ${megabytes(result.bytes)}`);
 }
 

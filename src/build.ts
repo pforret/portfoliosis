@@ -14,13 +14,14 @@ import { llms } from './llms.ts';
 import { newestFirst } from './render/format.ts';
 import type { Context } from './render/layout.ts';
 import { escape } from './render/html.ts';
+import { fingerprint, loadSecret, makeLock, passwordFor } from './protect.ts';
 import type { Progress } from './progress.ts';
 import { prepareTheme } from './theme.ts';
 import { eventPage, gearPage, groupPage, homePage, inventoryPage, notFoundPage, photoPage, sectionPage, textPage, yearPage } from './render/pages.ts';
 import { robots } from './robots.ts';
 import { makeSheets } from './sheet.ts';
 import { IMAGE, scanContent, scanPages, STATIC } from './scan.ts';
-import { SiteError, type Site } from './types.ts';
+import { SiteError, type Event, type Section, type Site } from './types.ts';
 import { loadFont, markFont, markFor } from './watermark.ts';
 import { makeUrls, outputFile, paths } from './urls.ts';
 
@@ -33,7 +34,9 @@ export const PREVIEW = join('.cache', 'preview');
 
 /** `preview` builds for `serve`, in .cache/, so that public/ only changes with a real build. `fresh` makes all photos again. */
 export type BuildOptions = { configFile?: string; out?: string; preview?: boolean; fresh?: boolean; progress?: (progress: Progress) => void };
-export type BuildResult = { outDir: string; pages: number; photos: number; encoded: number; bytes: number; warnings: string[] };
+export type BuildResult = { outDir: string; pages: number; photos: number; encoded: number; bytes: number; warnings: string[]; protected: ProtectedSeries[] };
+/** `path` has the base path of the site; `link` opens the series without typing the password. */
+export type ProtectedSeries = { title: string; path: string; address: string; password: string; link: string };
 
 /** Everything that a build reads before it writes something. `texts`, by path, are read in place of those index.md files. */
 export async function readSite(siteDir: string, { configFile, out = 'public', preview = false }: BuildOptions, texts?: Map<string, string>) {
@@ -42,21 +45,47 @@ export async function readSite(siteDir: string, { configFile, out = 'public', pr
   await checkLayout(siteDir);
   const originals = await findOriginals(siteDir);
 
-  const sections = await scanContent(siteDir, warnings, texts, config.lang);
-  const pages = await scanPages(siteDir, sections, warnings);
+  const all = await scanContent(siteDir, warnings, texts, config.lang);
+  // Protected series still count for addresses that are taken, but nothing after this may list them.
+  const pages = await scanPages(siteDir, all, warnings);
+  const { sections, locked } = splitProtected(all);
   const base = { config, sections, pages, inventory: makeInventory({ config, sections, pages, warnings }), warnings };
   const gear = makeGear(base);
   const site: Site = { ...base, ...(gear && { gear }) };
-  const events = sections.flatMap((section) => section.years.flatMap((year) => year.events));
+  const events = all.flatMap((section) => section.years.flatMap((year) => year.events));
   const photos = events.flatMap((event) => event.photos.map((photo) => ({ photo, mark: markFor(config, event, photo) })));
   if (!photos.length) throw new SiteError(`No photos found; put them in ${join(siteDir, 'content', '2019', 'name-of-series')}`);
-  return { site, outDir, originals, photos };
+  return { site, locked, outDir, originals, photos };
+}
+
+type Locked = { section: Section; event: Event };
+
+/** Takes the protected series out, and the years and sections that have nothing else. */
+function splitProtected(all: Section[]): { sections: Section[]; locked: Locked[] } {
+  const sections = all
+    .map((section) => ({ ...section, years: section.years.map(({ year, events }) => ({ year, events: events.filter((event) => !event.protected) })).filter(({ events }) => events.length) }))
+    .filter(({ years }) => years.length);
+  const locked = all.flatMap((section) => section.years.flatMap(({ events }) => events.filter((event) => event.protected).map((event) => ({ section, event }))));
+  return { sections, locked };
+}
+
+/** The line in the marker file that shows with which secret the website was made. */
+const SECRET_LINE = /^Secret: (\w+)$/m;
+
+/** The secret of the site, with a warning when the website in this folder has passwords made with another one. */
+async function siteSecret(siteDir: string, websiteDir: string, warnings: string[]): Promise<string> {
+  const { secret, made } = await loadSecret(siteDir, warnings);
+  const before = SECRET_LINE.exec(await readFile(join(websiteDir, MARKER), 'utf8').catch(() => ''))?.[1];
+  if (before && before !== fingerprint(secret)) {
+    warnings.push(`${made ? 'There was no secret in .env, so a new one was made' : 'The secret in .env is not the one that the website was made with'}. All protected series get a new password, and the old ones stop working when you publish this. To keep the old passwords, put the .env from your backup back and build again.`);
+  }
+  return secret;
 }
 
 export async function build(siteDir: string, options: BuildOptions = {}): Promise<BuildResult> {
   const { progress, fresh = false } = options;
   progress?.({ step: 'read' });
-  const { site, outDir, originals, photos } = await readSite(siteDir, options);
+  const { site, locked, outDir, originals, photos } = await readSite(siteDir, options);
   const { config, sections, pages, warnings } = site;
 
   const font = markFont(config);
@@ -93,8 +122,8 @@ export async function build(siteDir: string, options: BuildOptions = {}): Promis
   // A hash in the name makes browsers fetch a new version at once.
   const hashed = (name: string, extension: string, text: string) => `/assets/${name}-${createHash('sha256').update(text).digest('hex').slice(0, 8)}.${extension}`;
   const cssPath = hashed('style', 'css', css);
-  const scripts = { gallery: await readFile(join(ASSETS, 'gallery.js'), 'utf8'), banner: await readFile(join(ASSETS, 'banner.js'), 'utf8') };
-  const scriptPaths = { gallery: hashed('gallery', 'js', scripts.gallery), banner: hashed('banner', 'js', scripts.banner) };
+  const scripts = { gallery: await readFile(join(ASSETS, 'gallery.js'), 'utf8'), banner: await readFile(join(ASSETS, 'banner.js'), 'utf8'), unlock: await readFile(join(ASSETS, 'unlock.js'), 'utf8') };
+  const scriptPaths = { gallery: hashed('gallery', 'js', scripts.gallery), banner: hashed('banner', 'js', scripts.banner), unlock: hashed('unlock', 'js', scripts.unlock) };
   const lightbox = await copyLightbox(copies);
   const flags = await copyFlags(newestFirst(site).flatMap(({ country }) => country ?? []), copies);
   const found = ['favicon.svg', 'favicon.png', 'favicon.ico'].find((file) => copies.has(file));
@@ -138,6 +167,32 @@ export async function build(siteDir: string, options: BuildOptions = {}): Promis
   if (site.gear) addPage(paths.gear, gearPage(context, site.gear));
   for (const page of pages) addPage(paths.page(page.slug), textPage(context, page));
 
+  const protectedSeries: ProtectedSeries[] = [];
+  let marker = 'Generated by portfoliosis. Everything in this folder is replaced by the next build.\n';
+  let lockedPages = 0;
+  if (locked.length) {
+    const secret = await siteSecret(siteDir, options.preview ? join(siteDir, 'public') : outDir, warnings);
+    marker += `Secret: ${fingerprint(secret)}\n`;
+    const cacheDir = join(siteDir, '.cache');
+    const shownFlags = new Set(newestFirst(site).map(({ country }) => country?.code));
+    for (const { section, event: { country, ...rest } } of locked) {
+      // A flag that is on no other page would give the country away.
+      const event: Event = { ...rest, ...(country && { country: shownFlags.has(country.code) ? country : { name: country.name } }) };
+      const password = passwordFor(secret, event);
+      const lock = await makeLock(event, password);
+      const inside = { ...context, lock };
+      add(paths.event(event), eventPage(inside, section, event));
+      event.photos.forEach((photo, i) => add(paths.photo(event, photo), photoPage(inside, section, event, i)));
+      await pool(event.photos.flatMap((photo) => photo.images!.variants.map((variant) => ({ path: paths.variant(event, photo, variant), file: variant.file }))), async ({ path, file }) => {
+        copies.set(outputFile(path), await lock.sealFile(path, file, cacheDir));
+      });
+      lockedPages += 1 + event.photos.length;
+      const address = urls.absolute(paths.event(event));
+      protectedSeries.push({ title: event.title, path: urls.path(paths.event(event)), address, password, link: `${address}#${password}` });
+    }
+    add(scriptPaths.unlock, scripts.unlock);
+  }
+
   add('/404.html', notFoundPage(context));
   add(cssPath, css);
   add(scriptPaths.gallery, scripts.gallery);
@@ -152,13 +207,13 @@ ${listed.map((path) => `<url><loc>${escape(urls.absolute(path))}</loc></url>`).j
   const robotsText = robots(config, urls);
   if (robotsText && !copies.has(outputFile(paths.robots))) add(paths.robots, robotsText);
   if (!copies.has(outputFile(paths.llms))) add(paths.llms, llms(site, urls));
-  texts.set(MARKER, 'Generated by portfoliosis. Everything in this folder is replaced by the next build.\n');
+  texts.set(MARKER, marker);
 
   await writeOutput(outDir, texts, copies);
   const sizes = await Promise.all((await walk(outDir)).map((file) => stat(join(outDir, file))));
   const bytes = sizes.reduce((sum, { size }) => sum + size, 0);
   checkSize(bytes, sizes.length, warnings);
-  return { outDir, pages: listed.length, photos: photos.length, encoded, bytes, warnings };
+  return { outDir, pages: listed.length + lockedPages, photos: photos.length, encoded, bytes, warnings, protected: protectedSeries };
 }
 
 /** Adds the files of PhotoSwipe, and returns their folder; the version in its name makes browsers fetch new ones. */

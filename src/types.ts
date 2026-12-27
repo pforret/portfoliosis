@@ -134,6 +134,8 @@ export type Event = {
   country?: Country;
   category?: string;
   tags: string[];
+  /** With `protected:` in index.md: nowhere listed, and encrypted. A text gives the series another password. */
+  protected?: true | string;
   description?: string;
   body: string;
   photos: Photo[];

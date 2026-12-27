@@ -63,7 +63,10 @@ let running;
 let waiting = 0;
 let queue = Promise.resolve();
 
-const loaded = (image) => image?.decode?.().catch(() => {});
+const loaded = async (image) => {
+  await image?.opened; // Only in a protected series.
+  await image?.decode?.().catch(() => {});
+};
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
 function animateSteps(pswp) {
@@ -212,6 +215,32 @@ lightbox.on('uiRegister', () => {
     },
   });
 });
+
+/* In a protected series the files are encrypted, and unlock.js opens them. */
+
+function openPhoto(content, width) {
+  const { element: image, data } = content;
+  // A photo that was zoomed in stays sharp.
+  if (!image || width <= (image.asked ?? 0)) return;
+  image.asked = width;
+  image.opened = gallery.openPhoto(data.srcset, width).then(async (url) => {
+    if (image.asked !== width || image.src === url) return;
+    image.src = url;
+    await image.decode().catch(() => {});
+    if (content.state === 'loading') content.onLoaded();
+  }).catch(() => content.state === 'loading' && content.onError());
+}
+
+if (gallery.openPhoto) {
+  lightbox.on('contentLoadImage', (event) => {
+    event.preventDefault();
+    const { content } = event;
+    content.state = 'loading';
+    content.element.alt = content.data.alt ?? '';
+    openPhoto(content, content.displayedImageWidth);
+  });
+  lightbox.on('imageSizeChange', ({ content, width }) => content.state === 'loaded' && openPhoto(content, width));
+}
 
 lightbox.init();
 gallery.dataset.ready = '';

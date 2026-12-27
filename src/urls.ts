@@ -31,7 +31,7 @@ export const paths = {
   event: (event: Event) => `${folder(event.section)}${event.year}/${event.slug}/`,
   /** Without .html and without trailing slash: GitHub Pages serves <id>.html here, but not <id>/. */
   photo: (event: Event, photo: Photo) => `${paths.event(event)}${photo.id}`,
-  variant: (event: Event, photo: Photo, variant: Variant) => `${paths.event(event)}img/${photo.id}-${variant.longEdge}.webp`,
+  variant: (event: Event, photo: Photo, variant: Variant) => `${paths.event(event)}img/${photo.id}-${variant.longEdge}.${event.protected ? 'bin' : 'webp'}`,
   preview: (event: Event, photo: Photo) => `${paths.event(event)}img/${photo.id}-preview.jpg`,
   sheet: (hash: string) => `/assets/social-${hash}.jpg`,
   inventory: (kind: Kind) => `/${kind}/`,

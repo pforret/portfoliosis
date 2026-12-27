@@ -29,7 +29,10 @@ function image({ urls }: Context, event: Event, photo: Photo, sizes: string, eag
   const { width, height } = largest(photo);
   const fallback = variants.find((variant) => variant.longEdge >= 800) ?? largest(photo);
   const src = (variant: Variant) => urls.path(paths.variant(event, photo, variant));
-  return html`<span class="frame" style="background-image:url(${placeholder})"><img src="${src(fallback)}" srcset="${variants.map((variant) => `${src(variant)} ${variant.width}w`).join(', ')}" sizes="${sizes}" width="${width}" height="${height}" alt="${altText(event, photo)}" ${eager ? (first ? html`fetchpriority="high"` : '') : html`loading="lazy"`} decoding="async"></span>`;
+  const srcset = variants.map((variant) => `${src(variant)} ${variant.width}w`).join(', ');
+  // Only unlock.js can read these files; until then an empty picture of the same shape keeps the place.
+  if (event.protected) return html`<span class="frame" style="background-image:url(${placeholder})"><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='${width}' height='${height}'/%3E" data-srcset="${srcset}" width="${width}" height="${height}" alt="${altText(event, photo)}" ${!eager && html`loading="lazy"`} decoding="async"></span>`;
+  return html`<span class="frame" style="background-image:url(${placeholder})"><img src="${src(fallback)}" srcset="${srcset}" sizes="${sizes}" width="${width}" height="${height}" alt="${altText(event, photo)}" ${eager ? (first ? html`fetchpriority="high"` : '') : html`loading="lazy"`} decoding="async"></span>`;
 }
 
 /** `sizes` for a photo in a justified row of the given height; on phones a photo is at most the full width. */
@@ -236,11 +239,17 @@ export function eventPage(context: Context, section: Section, event: Event): str
   const where = join([...links(context, event, 'locations'), ...links(context, event, 'countries')], ', ');
   const known = join([...links(context, event, 'categories'), where, eventDate(event, lang), count(event.photos.length, 'photo')].filter((part) => String(part)), ' · ');
   const tags = links(context, event, 'tags');
+  // A protected series may be the only one of its year or section, and then these have no page.
+  const listed = site.sections.find(({ slug }) => slug === section.slug);
+  const trail = join([
+    listed && html`<a href="${urls.path(paths.section(section))}">${section.title}</a>`,
+    listed?.years.some(({ year }) => year === event.year) && html`<a href="${urls.path(paths.year(section.slug, event.year))}">${event.year}</a>`,
+  ], ' / ');
   return layout(
     context,
     { path: paths.event(event), title: event.title, ...(!event.title.includes(event.year) && { shareTitle: `${event.title} ${event.year}` }), description: event.description ?? (summary(event.body) || describe(event, site.config)), section: paths.section(section), image: { event, photo: event.cover }, script: 'gallery', fade: true, ...(event.photos.slice(0, EXPECT).includes(event.cover) && { expect: 'cover' }) },
-    html`<div class="heading"><p class="trail"><a href="${urls.path(paths.section(section))}">${section.title}</a> / <a href="${urls.path(paths.year(section.slug, event.year))}">${event.year}</a></p>
-<h1>${event.title}</h1>
+    html`<div class="heading">${listed && html`<p class="trail">${trail}</p>
+`}<h1>${event.title}</h1>
 <p class="facts">${known}</p>
 ${tags.length > 0 && html`<ul class="tags" aria-label="Tags">${tags.map((tag) => html`<li>${tag}</li>`)}</ul>
 `}${event.body && html`<div class="prose">${markdown(event.body, urls)}</div>`}</div>

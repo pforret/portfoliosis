@@ -1,4 +1,5 @@
 import type { Photo, Event, Site } from '../types.ts';
+import { ROUNDS, type Lock } from '../protect.ts';
 import { SHEET, type Sheet } from '../sheet.ts';
 import { titleCase } from '../text.ts';
 import { paths, type Urls } from '../urls.ts';
@@ -9,7 +10,7 @@ export type Context = {
   site: Site;
   urls: Urls;
   cssPath: string;
-  scriptPaths: { gallery: string; banner: string };
+  scriptPaths: { gallery: string; banner: string; unlock: string };
   /** Folder with the files of PhotoSwipe. */
   lightbox: string;
   /** Folder with the flags of the countries on this site. */
@@ -22,6 +23,8 @@ export type Context = {
   /** The social images with several photos, by the path of their page. */
   sheets: Map<string, Sheet>;
   favicon?: string;
+  /** For the pages of a protected series: their content is encrypted with it. */
+  lock?: Lock;
 };
 
 export type PageInfo = {
@@ -41,9 +44,11 @@ export type PageInfo = {
   fade?: boolean;
   /** The id of an element that must be there before the first paint, so that a page transition finds it. */
   expect?: string;
+  /** The page asks for a password; `lightbox` when there is a grid of photos behind it. */
+  locked?: { lightbox: boolean };
 };
 
-export type Script = 'gallery' | 'banner' | 'photo';
+export type Script = 'gallery' | 'banner' | 'photo' | 'unlock';
 
 /**
  * After a reload in the lightbox, Back changes the address to that of the event without loading its page,
@@ -78,11 +83,44 @@ function analytics({ site, urls }: Context): Html | undefined {
   return raw(`<script>if(location.hostname==='${urls.host}'){${code}}</script>`);
 }
 
+/** Takes the password out of the address, for unlock.js. Inline and before everything else, so that analytics never see it. */
+const LINK_SCRIPT = raw(`<script>{const found=()=>/^#(\\w{4}-?){4}$/.test(location.hash);if(found()){window.linkPassword=location.hash.slice(1);history.replaceState(history.state,'',location.pathname+location.search)}addEventListener('hashchange',()=>found()&&location.reload())}</script>`);
+
+/** The page that everybody may see: it says nothing about the series, and has the real page encrypted in it. */
+function lockedPage(context: Context, lock: Lock, page: PageInfo, title: string, main: Html): string {
+  const { urls, scriptPaths } = context;
+  const scripts = [page.script ?? []].flat();
+  const content = lock.seal(page.path, JSON.stringify({ title, main: String(main) })).toString('base64');
+  const { lock: _, ...open } = context;
+  return layout(
+    open,
+    {
+      path: page.path,
+      title: 'Private',
+      description: '',
+      noindex: true,
+      locked: { lightbox: scripts.includes('gallery') },
+      script: [...scripts.filter((script) => script === 'photo'), 'unlock'],
+      ...(page.fade && { fade: true }),
+    },
+    html`<noscript><div class="heading"><h1>This series is private</h1><p>Opening it needs JavaScript, which is off in this browser.</p></div></noscript>
+<div class="heading locked" data-locked data-series="${lock.series}" data-rounds="${ROUNDS}" data-store="portfoliosis:${urls.path(lock.series)}" data-gallery="${urls.path(scriptPaths.gallery)}" hidden>
+<h1>This series is private</h1>
+<p data-insecure hidden>It can only be opened at an address that starts with https://</p>
+<form hidden><label for="password">Password</label>
+<div><input id="password" name="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="wrong" required><button>Open</button></div>
+<p id="wrong" role="alert"></p></form>
+<script type="text/plain" data-content>${content}</script>
+</div>`,
+  );
+}
+
 export function layout(context: Context, page: PageInfo, main: Html): string {
   const { site, urls, cssPath, scriptPaths, lightbox, favicon, icons, preload, background } = context;
   const { config } = site;
   const { theme } = config;
   const title = page.title ? `${page.title} · ${config.title}` : config.title;
+  if (context.lock) return lockedPage(context, context.lock, page, title, main);
   const nav = config.nav ?? [
     ...site.sections.map((section) => ({ title: section.title, url: paths.section(section) })),
     ...site.pages.map((item) => ({ title: item.title, url: paths.page(item.slug) })),
@@ -102,7 +140,8 @@ export function layout(context: Context, page: PageInfo, main: Html): string {
   return `<!doctype html>\n${html`<html lang="${config.lang}" data-scheme="${theme.scheme}"${theme.spacing !== 'tight' && html` data-spacing="${theme.spacing}"`}>
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+${page.locked && html`${LINK_SCRIPT}
+`}<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title>
 ${page.description && html`<meta name="description" content="${page.description}">`}
 <meta name="color-scheme" content="${theme.scheme}">
@@ -110,7 +149,7 @@ ${page.description && html`<meta name="description" content="${page.description}
 ${page.noindex ? html`<meta name="robots" content="noindex">` : html`<link rel="canonical" href="${urls.absolute(page.path)}">`}
 <link rel="alternate" type="application/rss+xml" title="${config.title}" href="${urls.path(paths.feed)}">
 ${preload.map((file) => html`<link rel="preload" href="${urls.path(file)}" as="font" type="font/woff2" crossorigin>
-`)}${scripts.includes('gallery') && html`<link rel="stylesheet" href="${urls.path(`${lightbox}photoswipe.css`)}">
+`)}${(scripts.includes('gallery') || page.locked?.lightbox) && html`<link rel="stylesheet" href="${urls.path(`${lightbox}photoswipe.css`)}">
 `}<link rel="stylesheet" href="${urls.path(cssPath)}">
 ${theme.css && html`<link rel="stylesheet" href="${urls.path(theme.css)}">`}
 ${favicon && html`<link rel="icon" href="${urls.path(favicon)}">`}

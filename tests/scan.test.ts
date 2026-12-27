@@ -128,6 +128,12 @@ Hello *there*.
     expect(warnings).toEqual([]);
   });
 
+  test('protected is true, false or a text, and nothing that only looks like it', async () => {
+    const value = async (text: string) => (await scan(await site({ [`${EVENT}/a.jpg`]: {}, [`${EVENT}/index.md`]: `---\nprotected: ${text}\n---\n` }))).event!.protected;
+    expect(await Promise.all(['true', 'false', '', 'v2', '3'].map(value))).toEqual([true, undefined, undefined, 'v2', '3']);
+    for (const wrong of ['no', 'yes', 'off', '[a]']) await expect(value(wrong)).rejects.toThrow('"protected" must be true, false or a short text such as v2');
+  });
+
   test('drafts, odd folders and wrong names are reported or left out', async () => {
     const { sections, warnings } = await scan(await site({
       [`${EVENT}/a.jpg`]: {},
