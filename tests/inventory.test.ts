@@ -44,9 +44,10 @@ test('makes an overview of each kind, and a page for each name', async () => {
     'tags/10-years/index.html', 'tags/9-years/index.html', 'tags/black-white/index.html', 'tags/index.html', 'tags/night/index.html',
   ]);
   // The name is that of the newest series, and numbers are sorted as numbers.
-  expect(links(await read(dir, 'tags/index.html'), /<ul class="tags all">[^]*?<\/ul>/)).toEqual([
+  expect(links(await read(dir, 'tags/index.html'), COVERS)).toEqual([
     ['/tags/9-years/', '9 years 1 series'], ['/tags/10-years/', '10 years 1 series'], ['/tags/black-white/', 'Black &amp; white 1 series'], ['/tags/night/', 'Night 2 series'],
   ]);
+  expect(await read(dir, 'tags/index.html')).toContain('src="/2012/cafe/img/');
   expect(links(await read(dir, 'countries/index.html'), COVERS)).toEqual([['/countries/argentina/', 'Argentina 2 series'], ['/countries/uk/', 'UK 1 series'], ['/countries/usa/', 'USA 1 series']]);
   expect(await read(dir, 'countries/index.html')).toContain('src="/2012/cafe/img/');
   expect(links(await read(dir, 'locations/index.html'), COVERS)).toEqual([

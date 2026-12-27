@@ -157,27 +157,23 @@ ${eventGrid(context, events, 'h2', true)}`,
 
 const series = (group: Group) => `${group.events.length} series`;
 
-/** All names of one kind. Tags are only a list, because one series can have many of them. */
+/** All names of one kind, each with the cover of its newest series. */
 export function inventoryPage(context: Context, kind: Kind, groups: Group[]): string {
-  const { urls, site } = context;
+  const { site } = context;
   const path = paths.inventory(kind);
   const title = titleCase(kind);
   const cover = groups.map(({ events }) => events[0]!).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))[0]!;
-  const list = kind === 'tags'
-    ? html`<ul class="tags all">${groups.map((group) => html`
-<li><a href="${urls.path(paths.group(group))}">${group.name} <span>${group.events.length}<span class="hidden"> series</span></span></a></li>`)}
-</ul>`
-    : coverGrid(context, groups.map((group) => ({
-      event: group.events[0]!,
-      path: paths.group(group),
-      title: kind === 'countries' && group.country ? flagged(context, group.country) : group.name,
-      text: join([kind === 'locations' && group.country && flagged(context, group.country), series(group)], ' · '),
-    })), 'h2', true);
+  const covers = groups.map((group) => ({
+    event: group.events[0]!,
+    path: paths.group(group),
+    title: kind === 'countries' && group.country ? flagged(context, group.country) : group.name,
+    text: join([kind === 'locations' && group.country && flagged(context, group.country), series(group)], ' · '),
+  }));
   return layout(
     context,
-    { path, title, description: `${title} · ${site.config.title}`, section: path, fade: kind !== 'tags', image: { event: cover, photo: cover.cover } },
+    { path, title, description: `${title} · ${site.config.title}`, section: path, fade: true, image: { event: cover, photo: cover.cover } },
     html`<div class="heading"><h1>${title}</h1></div>
-${list}`,
+${coverGrid(context, covers, 'h2', true)}`,
   );
 }
 

@@ -201,7 +201,7 @@ article.prose h1 {
 .facts a {
   text-decoration-color: var(--line);
 }
-/* The names of tags; `all` is the page with every tag and its number of series. */
+/* The tags of a series, on its page. */
 .tags {
   display: flex;
   flex-wrap: wrap;
@@ -215,20 +215,6 @@ article.prose h1 {
   display: block;
   padding: 4px 0;
   text-decoration-color: var(--line);
-}
-.tags.all {
-  gap: 4px 32px;
-  margin: 0;
-  padding: 0 var(--side);
-  color: var(--text);
-  font-size: 1rem;
-}
-.tags.all a {
-  padding: 8px 0;
-  text-decoration: none;
-}
-.tags.all a > span {
-  color: var(--quiet);
 }
 /* The timeline of cameras and lenses: a block for each year, all on the same scale. */
 .gear {

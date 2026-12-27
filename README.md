@@ -308,7 +308,7 @@ address is not used as a caption, and neither is a title that several photos of 
 ### Tags, categories, countries and locations
 
 As soon as one series has one of these, the site gets an overview of it, with a link in the footer: `/tags/`, `/categories/`, `/countries/`
-or `/locations/`. Every name there has a page with its series, newest first, such as `/tags/snow/`, `/countries/france/` and
+or `/locations/`. It shows every name with the cover of its newest series. Every name has a page with its series, newest first, such as `/tags/snow/`, `/countries/france/` and
 `/locations/france/chamonix/`. The page of a series links to them. To have an overview in the menu, add it to `nav` in `site.yml`: `- Places: /locations/`.
 
 - Capitals and accents make no difference: `Snow` and `snow` are one tag. Other differences do, so choose between `USA` and `United States`.
